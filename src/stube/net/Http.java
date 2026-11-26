@@ -17,7 +17,7 @@ public final class Http
     // Cloudflare rejects Java's default User-Agent with a 403. One short,
     // browser-like mobile UA is enough; extra headers are what some S60
     // firmware dislikes, so this is the only property set.
-    private static final String USER_AGENT =
+    public static final String USER_AGENT =
             "Mozilla/5.0 (SymbianOS/9.2; U; Series60/3.1 NokiaE51/100.34.20; "
             + "Profile/MIDP-2.0 Configuration/CLDC-1.1) AppleWebKit/413 "
             + "(KHTML, like Gecko) Safari/413";
@@ -61,6 +61,7 @@ public final class Http
                 // displays the interactive Access Point selection dialog if needed.
                 conn = (HttpConnection) Connector.open(current);
                 conn.setRequestMethod(HttpConnection.GET);
+                conn.setRequestProperty("User-Agent", USER_AGENT);
 
                 int code = conn.getResponseCode();
                 if (code / 100 == 3)

@@ -10,6 +10,8 @@ import javax.microedition.media.Player;
 import javax.microedition.media.PlayerListener;
 import javax.microedition.media.control.VolumeControl;
 
+import stube.net.Http;
+
 /**
  * Owns the single javax.microedition.media.Player used for music.
  *
@@ -138,6 +140,7 @@ public final class AudioEngine implements PlayerListener
                 openedConnection = (HttpConnection) Connector.open(url,
                         Connector.READ);
                 openedConnection.setRequestMethod(HttpConnection.GET);
+                openedConnection.setRequestProperty("User-Agent", Http.USER_AGENT);
                 int code = openedConnection.getResponseCode();
                 if (code != HttpConnection.HTTP_OK)
                 {
