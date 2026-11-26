@@ -1,0 +1,108 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build J2ME Package
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 8
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Cache SDK dependencies
+        uses: actions/cache@v4
+        with:
+          path: sdk
+          key: stube-sdk-v1
+
+      - name: Bootstrap toolchain
+        run: |
+          chmod +x tools/bootstrap.sh tools/build.sh
+          ./tools/bootstrap.sh
+
+      - name: Determine version
+        id: version
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            version="${{ github.ref_name }}"
+            version="${version#v}"
+          else
+            latest_tag="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+            if [ -z "$latest_tag" ]; then
+              version="1.0.1"
+            else
+              ver="${latest_tag#v}"
+              major=$(echo "$ver" | cut -d. -f1)
+              minor=$(echo "$ver" | cut -d. -f2)
+              patch=$(echo "$ver" | cut -d. -f3)
+              new_patch=$((patch + 1))
+              version="${major}.${minor}.${new_patch}"
+            fi
+          fi
+          echo "Building version $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Compile and package
+        run: |
+          ./tools/build.sh -Version "${{ steps.version.outputs.version }}" -ArtifactName "STube-${{ steps.version.outputs.version }}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: STube-${{ steps.version.outputs.version }}
+          path: |
+            dist/STube-*.jar
+            dist/STube-*.jad
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: STube-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Create or update Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.build.outputs.version }}
+          name: STube v${{ needs.build.outputs.version }}
+          draft: false
+          prerelease: false
+          files: |
+            dist/STube-${{ needs.build.outputs.version }}.jar
+            dist/STube-${{ needs.build.outputs.version }}.jad

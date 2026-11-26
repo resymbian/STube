@@ -228,9 +228,9 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
 
         g.setFont(fonts.small);
         g.setColor(theme.secondary);
-        String[] lines = Text.wrap(fonts.small,
-                "Check the app's access point and network permission in the phone settings.",
-                width - 44, 3);
+        String detail = (error != null && error.length() > 0) ? error
+                : "Check the app's access point and network permission in the phone settings.";
+        String[] lines = Text.wrap(fonts.small, detail, width - 44, 3);
         for (int i = 0; i < lines.length; i++)
         {
             g.drawString(lines[i], cx, 158 + i * 13,

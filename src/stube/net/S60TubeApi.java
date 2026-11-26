@@ -111,14 +111,38 @@ public final class S60TubeApi
     {
         SearchPage page = new SearchPage();
         page.query = query;
+        if (html == null || html.length() == 0) { return page; }
+
         int at = html.indexOf("padding-top:8px");
-        while (at >= 0)
+        if (at >= 0)
         {
-            int next = html.indexOf("padding-top:8px", at + 10);
-            String block = html.substring(at, next < 0 ? html.length() : next);
-            Video video = parseItem(block);
-            if (video != null) { page.videos.addElement(video); }
-            at = next;
+            while (at >= 0)
+            {
+                int next = html.indexOf("padding-top:8px", at + 10);
+                String block = html.substring(at, next < 0 ? html.length() : next);
+                Video video = parseItem(block);
+                if (video != null && !containsVideo(page.videos, video.id))
+                {
+                    page.videos.addElement(video);
+                }
+                at = next;
+            }
+        }
+        else
+        {
+            // Fallback when CSS style changes: walk by href="/video/"
+            int vIdx = html.indexOf("href=\"/video/");
+            while (vIdx >= 0)
+            {
+                int nextV = html.indexOf("href=\"/video/", vIdx + 13);
+                String block = html.substring(vIdx, nextV < 0 ? html.length() : nextV);
+                Video video = parseItem(block);
+                if (video != null && !containsVideo(page.videos, video.id))
+                {
+                    page.videos.addElement(video);
+                }
+                vIdx = nextV;
+            }
         }
 
         int marker = html.indexOf("action=next");
@@ -136,6 +160,15 @@ public final class S60TubeApi
             }
         }
         return page;
+    }
+
+    private static boolean containsVideo(Vector list, String id)
+    {
+        for (int i = 0; i < list.size(); i++)
+        {
+            if (((Video) list.elementAt(i)).id.equals(id)) { return true; }
+        }
+        return false;
     }
 
     private Video parseItem(String block)

@@ -1,160 +1,118 @@
 # STube
 
-Cliente J2ME de [S60Tube](https://s60tube.io.vn/) para el **Nokia E51** y otros
-Symbian S60 de 240×320. Busca vídeos y música, reproduce el vídeo con el
-RealPlayer nativo (streaming y aceleración por hardware) y ofrece un reproductor
-de audio integrado que sigue sonando al minimizar la aplicación.
+A J2ME client for [S60Tube](https://s60tube.io.vn/) designed for the **Nokia E51** and other 240×320 Symbian S60 handsets. Search for videos and music, stream video using the native RealPlayer (hardware acceleration and direct RTSP/MP4 playback), and enjoy a built-in background-capable audio player.
 
 <p align="center">
   <img src="res/logo160.png" width="128" alt="STube">
 </p>
 
-## Qué hace
+## Features
 
-- Búsqueda de YouTube a través de S60Tube, con carátulas, canal, duración y
-  paginación de resultados.
-- Al abrir un resultado aparece un menú de salida:
-  - **Música** — reproductor MIDP integrado (MP3 de S60Tube).
-  - **Vídeo MP4** — `MIDlet.platformRequest()` a RealPlayer, sin cargar el vídeo
-    en el heap de Java.
-  - **Vídeo 3GP** — si S60Tube devuelve un enlace 3GP para ese vídeo.
-  - **RTSP directo** — si la ficha incluye un `rtsp://`.
-- Reproductor de música a pantalla completa con carátula, estado, tiempo
-  transcurrido, barra de progreso y controles por softkeys/cruceta.
-- Lista de reproducción automática: al terminar una canción pasa a la siguiente
-  y permite anterior/siguiente, pausa, detener y volumen.
-- Interfaz propia dibujada sobre `Canvas`: splash con logo, spinners y barras de
-  carga, tarjetas, carátulas con caché en memoria y barra de "sonando ahora".
-- Ajustes persistentes en RMS: servidor, volumen y preferencia 3GP/MP4.
-- Interfaz en inglés, deliberadamente compacta: una búsqueda, una lista y un
-  menú de acciones; sin tarjetas ni textos secundarios.
-- Estructura por capas preparada para añadir descargas, favoritos, historial,
-  ecualizador, etc.
+- **YouTube Search via S60Tube**: Browse results with thumbnails, channel names, duration, and pagination.
+- **Flexible Playback Options**:
+  - **Music** — Integrated MIDP MP3 audio player from S60Tube.
+  - **MP4 Video** — Delegated via `MIDlet.platformRequest()` to RealPlayer without loading video streams into Java heap.
+  - **3GP Video** — Native lightweight video format if provided by S60Tube.
+  - **Direct RTSP** — Real-Time Streaming Protocol for smooth network playback.
+- **Full-Screen Audio Player**: Shows album art / cover, track title, elapsed time, progress bar, and softkey/D-pad controls.
+- **Continuous Playlist**: Automatically advances to the next track upon completion, with next/previous track selection, pause, stop, and volume controls.
+- **Custom Canvas UI**: Custom rendering tailored for low-spec handsets with splash screen, loading spinners, progress bars, memory-cached thumbnails, and "Now Playing" status bar.
+- **Persistent Preferences (RMS)**: Stores server URL, volume, and preferred video format across launches.
+- **Modular Architecture**: Clean separation between network, parsing, media, storage, and UI layers.
 
-## Compilar
+## Building
 
-Requisitos:
+### Prerequisites
 
-- JDK 8 (para `-source 1.3` y ProGuard).
-- Los JAR de CLDC 1.1 / MIDP 2.0 de MicroEmulator (solo compilación) y
-  ProGuard. Por defecto el script los busca en `../resygram/sdk`, que es el
-  toolchain ya presente en este workspace.
-- Opcional: `MIDP_CP=/ruta/cldc.jar:/ruta/midp.jar` y
-  `PROGUARD_JAR=/ruta/proguard.jar`.
+- **JDK 8** (required for `-source 1.3` / `-target 1.1` and ProGuard).
+- CLDC 1.1 and MIDP 2.0 API stubs from MicroEmulator (compile-time only) and ProGuard.
+
+Run the bootstrap script to download toolchain dependencies into `sdk/`:
 
 ```sh
-cd stube
+./tools/bootstrap.sh
+```
+
+Then build:
+
+```sh
 ./tools/build.sh
-# o con nombre versionado:
-./tools/build.sh -ArtifactName STube-1.0.0
+# Or with a specific version/artifact name:
+./tools/build.sh -Version 1.0.1 -ArtifactName STube-1.0.1
 ```
 
-Salida:
+Output:
 
 ```
-dist/STube-1.0.0.jar
-dist/STube-1.0.0.jad
+dist/STube-1.0.1.jar
+dist/STube-1.0.1.jad
 ```
 
-Las clases se compilan contra CLDC/MIDP, se preverifican con
-`ProGuard -microedition` y el JAR se empaqueta con `res/icon.png` (48×48) y el
-logo. El `MIDlet-Jar-Size` del JAD se calcula del JAR real; no renombres los
-archivos después.
+Classes are compiled for CLDC 1.1 / MIDP 2.0, preverified using `ProGuard -microedition`, and packaged with application resources from `res/`.
 
-La app usa `javax.microedition.media` (JSR-135/MMAPI), disponible en el E51.
-`README` y el build asumen MIDP 2.0 + CLDC 1.1.
+## Installation on Nokia E51 (and S60 3rd Edition)
 
-## Instalar en el E51
+1. Copy both `.jar` and `.jad` files to your phone via USB, Bluetooth, or memory card.
+2. Open the `.jad` file using the File Manager. (If the handset rejects the JAD, install directly from the `.jar`).
+3. Grant network access permissions when prompted.
+4. For video playback, ensure native RealPlayer is present (included standard in S60 firmware).
 
-1. Copia el `.jar` y el `.jad` con el mismo nombre base a una carpeta del
-   teléfono (USB, Bluetooth o tarjeta de memoria).
-2. Abre el `.jad` desde el administrador de archivos. Si el teléfono lo rechaza,
-   abre el `.jar`.
-3. Acepta el acceso a la red cuando lo pregunte.
-4. Para vídeo, el RealPlayer nativo debe estar instalado (viene con S60).
+## Key Controls
 
-El icono de la aplicación es `res/icon.png`. No hace falta firmar el MIDlet;
-S60 mostrará los avisos habituales de una app sin firmar.
-
-## Controles
-
-| Pantalla | Softkey izq. | Softkey der. | Cruceta |
+| Screen | Left Softkey | Right Softkey | D-Pad |
 |---|---|---|---|
-| Inicio | Opciones (Ajustes, Acerca, Abrir enlace, Salir) | Buscar | mover foco; OK busca |
-| Resultados | Opciones (+ Atrás) | Abrir | arriba/abajo; al final carga más |
-| Menú de vídeo | Opciones (+ Atrás) | Reproducir | elegir salida |
-| Reproductor | Opciones (+ Atrás) | Play/Pausa/Reintentar | izq./der. canción; arriba/abajo volumen |
+| **Home** | Options (Settings, About, Open Link, Exit) | Search | Navigate focus; Center / OK to search |
+| **Results** | Options (+ Back) | Open | Up / Down to scroll; loads more at bottom |
+| **Video Menu** | Options (+ Back) | Play | Select output format (MP4 / 3GP / RTSP / Audio) |
+| **Player** | Options (+ Back) | Play / Pause / Retry | Left / Right: Prev / Next; Up / Down: Volume |
 
-El menú de opciones siempre incluye **Atrás**, porque en pantalla completa el
-E51 entrega las softkeys al Canvas. La tecla de borrado (`-8`) también actúa
-como atrás cuando el terminal la envía.
+On full-screen screens, the options menu includes **Back** because full-screen Canvas claims softkeys. Pressing Clear (`C` key, keycode `-8`) also acts as Back.
 
-## Cómo habla con S60Tube
+## S60Tube API Integration
 
-El servicio es HTML WAP, no JSON. Todo el parseo vive en
-`stube/net/S60TubeApi.java`:
+The service provides WAP-friendly HTML rather than JSON. All request handling and HTML parsing resides in `stube/net/S60TubeApi.java`:
 
-| Uso | Endpoint |
+| Purpose | Endpoint |
 |---|---|
-| Buscar | `GET /search?q=<consulta>` |
-| Siguiente página | el propio enlace `action=next` de la página |
-| Ficha de vídeo | `GET /video/<id>` |
-| Stream MP4 | `GET /videoplayback?v=<id>` |
-| Estado del audio | `GET /audio/<id>` |
-| Stream MP3 | `GET /audioplayback?v=<id>` |
-| Carátula | `http://img.youtube.com/vi/<id>/default.jpg` |
-| Carátula grande | `http://img.youtube.com/vi/<id>/mqdefault.jpg` |
+| Search | `GET /search?q=<query>` |
+| Next Page | Pagination link extracted from `action=next` |
+| Video Details | `GET /video/<id>` |
+| MP4 Stream | `GET /videoplayback?v=<id>` |
+| Audio Details | `GET /audio/<id>` |
+| MP3 Stream | `GET /audioplayback?v=<id>` |
+| Thumbnail | `http://img.youtube.com/vi/<id>/default.jpg` |
+| Large Cover | `http://img.youtube.com/vi/<id>/mqdefault.jpg` |
 
-Notas de compatibilidad:
+### Compatibility Notes
 
-- Las carátulas se piden por **HTTP**, porque la pila TLS del E51 no negocia los
-  certificados modernos de YouTube. Si fallan, se dibuja una portada
-  generada con el título.
-- Antes de abrir el vídeo se consulta `/video/<id>`; eso también sirve de
-  "warm-up" para el endpoint de streaming.
-- En el momento de escribir esto S60Tube publica MP4 360p y MP3 128 kbps. Los
-  enlaces 3GP y RTSP no están disponibles para todos los vídeos; el menú los
-  muestra deshabilitados cuando la ficha no los trae. **Abrir enlace…** en el
-  menú de Inicio/Ajustes permite lanzar un RTSP manualmente.
-- El audio de algunos vídeos aparece como "processing" en S60Tube. El
-  reproductor muestra el progreso, reintenta durante unos segundos y ofrece
-  **Reintentar** y **Abrir audio en RealPlayer**.
-- El servidor se puede cambiar en Ajustes (por ejemplo un espejo o HTTPS).
-  **Abrir enlace…** vive ahora en el menú de Inicio.
-- En algunas firmwares S60, una cabecera HTTP extra o el primer intento de
-  conexión (punto de acceso despertando) produce un `IOException` numérico
-  como `136`. La petición usa solo `User-Agent`, reintenta una vez y la
-  pantalla de error muestra instrucciones en lugar del código. Si persiste,
-  revisa en el teléfono el punto de acceso de la aplicación y que el acceso a
-  red esté permitido.
+- **HTTP Thumbnails**: Thumbnails are fetched over plain HTTP (`http://img.youtube.com/...`) because older Symbian TLS stacks do not support modern cipher suites used by YouTube HTTPS endpoints.
+- **Warm-up**: Opening `/video/<id>` prior to stream playback warms up S60Tube's proxy cache.
+- **Audio Processing**: Audio streams for freshly requested videos may briefly show as "processing" on S60Tube. The player handles retries automatically.
+- **Configurable Server**: Alternative instances or mirrors can be configured in the Settings screen.
 
-## Estructura
+## Project Structure
 
 ```
 src/stube/
-  app/StubeMidlet.java     ciclo de vida, navegación, playlist y resolución de audio
-  media/AudioEngine.java   Player MIDP, play/pausa/stop, close+deallocate, listener EOM
-  model/                   Video, VideoLinks, AudioState, SearchPage
-  net/Http.java            GET con redirecciones y límite de bytes
-  net/S60TubeApi.java      endpoints + parser HTML
-  net/ThumbnailLoader.java descarga/caché LRU de carátulas y portada
-  store/                   Settings y búsquedas recientes en RMS
-  ui/                      Canvas a pantalla completa, pantallas y chrome dibujado
-  util/                    texto, entidades HTML e imágenes (escalado por caja)
+  app/StubeMidlet.java       Application lifecycle, navigation, and audio handling
+  media/AudioEngine.java     MIDP Player management, volume, state, and end-of-media listener
+  model/                     Data models: Video, VideoLinks, AudioState, SearchPage
+  net/Http.java              HTTP GET client with redirect following and byte bounds
+  net/S60TubeApi.java        S60Tube endpoints and HTML scraping
+  net/ThumbnailLoader.java   Asynchronous downloader with LRU cache
+  store/                     Settings and recent queries in RMS
+  ui/                        Full-screen Canvas UI, custom widgets, and theme
+  util/                      Text formatting, HTML unescaping, and image helpers
 res/
-  icon.png                 icono 48×48
-  logo.png / logo160.png   marca para splash y Acerca de
-test/stubetest/Render.java arnés de escritorio (MicroEmulator) para capturas
+  icon.png                   Application icon (48×48)
+  logo.png / logo160.png     Branding for splash and about screens
+tools/
+  bootstrap.sh               Downloads pinned SDK and build dependencies
+  build.sh                   Compiles, preverifies, and packages JAR/JAD
 ```
 
-Ideas de extensión que la separación actual deja baratas: una pantalla de
-descargas usando `FileConnection`, favoritos en RMS, historial de reproducción,
-un tema claro, o un proveedor alternativo implementando la misma interfaz que
-`S60TubeApi`.
+## Credits & Disclaimer
 
-## Créditos y aviso
-
-Contenido y streaming: [S60Tube](https://s60tube.io.vn/). Reproductor de vídeo:
-RealPlayer de Symbian. El cliente es un proyecto independiente y no está
-afiliado a YouTube, Nokia ni S60Tube. El logo se generó para este proyecto y
-vive en `res/`.
+- Content and streaming powered by [S60Tube](https://s60tube.io.vn/).
+- Video playback handled by Symbian RealPlayer.
+- STube is an independent open-source project and is not affiliated with YouTube, Google, Nokia, or S60Tube.

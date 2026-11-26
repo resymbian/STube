@@ -57,12 +57,9 @@ public final class Http
             InputStream in = null;
             try
             {
-                // S60's HTTP stack is fragile with custom request headers: on
-                // some E51 firmwares any extra property makes getResponseCode()
-                // fail with a numeric IOException (the dreaded "136"). Do not
-                // set custom User-Agent; the phone already sends a valid Symbian/MIDP UA
-                // and s60tube.io.vn accepts standard mobile clients.
-                conn = (HttpConnection) Connector.open(current, Connector.READ, true);
+                // Standard MIDP HTTP connections require READ_WRITE mode so that request
+                // headers can be emitted properly by the underlying stack.
+                conn = (HttpConnection) Connector.open(current, Connector.READ_WRITE, true);
                 conn.setRequestMethod(HttpConnection.GET);
 
                 int code = conn.getResponseCode();

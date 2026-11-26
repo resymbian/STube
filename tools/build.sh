@@ -50,6 +50,9 @@ fi
 # they also contain a runtime for the desktop harness; they are never packaged.
 if [ -n "${MIDP_CP:-}" ]; then
     BOOT_CP="$MIDP_CP"
+elif [ -f "$ROOT/sdk/microemu-cldc-2.0.4.jar" ]; then
+    SDK="$ROOT/sdk"
+    BOOT_CP="$SDK/microemu-cldc-2.0.4.jar:$SDK/microemu-midp-2.0.4.jar"
 else
     SDK="$ROOT/../resygram/sdk"
     BOOT_CP="$SDK/microemu-cldc-2.0.4.jar:$SDK/microemu-midp-2.0.4.jar"
@@ -63,13 +66,19 @@ if [ -n "${JDK8_HOME:-}" ] && [ -f "$JDK8_HOME/jre/lib/rt.jar" ]; then
 fi
 if [ ! -f "${BOOT_CP%%:*}" ]; then
     echo "CLDC/MIDP jars not found: $BOOT_CP" >&2
-    echo "Set MIDP_CP=/path/to/cldc.jar:/path/to/midp.jar" >&2
+    echo "Run ./tools/bootstrap.sh or set MIDP_CP=/path/to/cldc.jar:/path/to/midp.jar" >&2
     exit 1
 fi
 
-PROGUARD="${PROGUARD_JAR:-$ROOT/../resygram/sdk/proguard-7.4.2/lib/proguard.jar}"
+if [ -n "${PROGUARD_JAR:-}" ]; then
+    PROGUARD="$PROGUARD_JAR"
+elif [ -f "$ROOT/sdk/proguard-7.4.2/lib/proguard.jar" ]; then
+    PROGUARD="$ROOT/sdk/proguard-7.4.2/lib/proguard.jar"
+else
+    PROGUARD="$ROOT/../resygram/sdk/proguard-7.4.2/lib/proguard.jar"
+fi
 if [ ! -f "$PROGUARD" ]; then
-    echo "ProGuard not found: $PROGUARD (set PROGUARD_JAR)" >&2
+    echo "ProGuard not found: $PROGUARD (run ./tools/bootstrap.sh or set PROGUARD_JAR)" >&2
     exit 1
 fi
 
@@ -125,7 +134,7 @@ MIDlet-Version: $VERSION
 MIDlet-Vendor: $VENDOR
 MIDlet-Icon: /icon.png
 MIDlet-Description: YouTube for your Nokia, with native video streaming and a built-in music player.
-MIDlet-Permissions-Opt: javax.microedition.io.Connector.http
+MIDlet-Permissions-Opt: javax.microedition.io.Connector.http, javax.microedition.io.Connector.socket
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0
 Created-By: STube build
@@ -142,7 +151,7 @@ MIDlet-Version: $VERSION
 MIDlet-Vendor: $VENDOR
 MIDlet-Icon: /icon.png
 MIDlet-Description: YouTube for your Nokia, with native video streaming and a built-in music player.
-MIDlet-Permissions-Opt: javax.microedition.io.Connector.http
+MIDlet-Permissions-Opt: javax.microedition.io.Connector.http, javax.microedition.io.Connector.socket
 MIDlet-Jar-URL: $ARTIFACT.jar
 MIDlet-Jar-Size: $SIZE
 MicroEdition-Configuration: CLDC-1.1
