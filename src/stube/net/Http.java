@@ -57,9 +57,9 @@ public final class Http
             InputStream in = null;
             try
             {
-                // Standard MIDP HTTP connections require READ_WRITE mode so that request
-                // headers can be emitted properly by the underlying stack.
-                conn = (HttpConnection) Connector.open(current, Connector.READ_WRITE, true);
+                // Standard MIDP Connector.open without timeouts flag so that Symbian
+                // displays the interactive Access Point selection dialog if needed.
+                conn = (HttpConnection) Connector.open(current);
                 conn.setRequestMethod(HttpConnection.GET);
 
                 int code = conn.getResponseCode();

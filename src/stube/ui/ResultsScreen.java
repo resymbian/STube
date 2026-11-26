@@ -228,8 +228,19 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
 
         g.setFont(fonts.small);
         g.setColor(theme.secondary);
-        String detail = (error != null && error.length() > 0) ? error
-                : "Check the app's access point and network permission in the phone settings.";
+        String detail;
+        if (error != null && error.indexOf("136") >= 0)
+        {
+            detail = "No active connection (error 136). Connect to Wi-Fi or select an Access Point in phone settings.";
+        }
+        else if (error != null && error.length() > 0)
+        {
+            detail = error;
+        }
+        else
+        {
+            detail = "Check the app's access point and network permission in the phone settings.";
+        }
         String[] lines = Text.wrap(fonts.small, detail, width - 44, 3);
         for (int i = 0; i < lines.length; i++)
         {
