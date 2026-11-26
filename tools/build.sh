@@ -31,6 +31,10 @@ done
 # A JDK 8 is the safe choice for -source 1.3. Newer JDKs dropped that language
 # level. Fall back to whatever javac is on PATH, which at least catches syntax
 # errors while writing code.
+if [ -z "${JDK8_HOME:-}" ] && [ -n "${JAVA_HOME:-}" ]; then
+    JDK8_HOME="$JAVA_HOME"
+fi
+
 if [ -n "${JDK8_HOME:-}" ] && [ -x "$JDK8_HOME/bin/javac" ]; then
     JAVAC="$JDK8_HOME/bin/javac"
     JAVA="$JDK8_HOME/bin/java"
@@ -61,8 +65,19 @@ fi
 # rt.jar completes the boot classpath. Device builds are still written against
 # CLDC 1.1 only, and tools/check-api is not needed because javac sees the
 # MicroEmulator classes first.
-if [ -n "${JDK8_HOME:-}" ] && [ -f "$JDK8_HOME/jre/lib/rt.jar" ]; then
-    BOOT_CP="$BOOT_CP:$JDK8_HOME/jre/lib/rt.jar"
+RT_JAR=""
+if [ -n "${JDK8_HOME:-}" ]; then
+    if [ -f "$JDK8_HOME/jre/lib/rt.jar" ]; then
+        RT_JAR="$JDK8_HOME/jre/lib/rt.jar"
+    elif [ -f "$JDK8_HOME/lib/rt.jar" ]; then
+        RT_JAR="$JDK8_HOME/lib/rt.jar"
+    fi
+fi
+if [ -z "$RT_JAR" ]; then
+    RT_JAR="$(find "${JAVA_HOME:-/usr/lib/jvm}" -name 'rt.jar' 2>/dev/null | head -n 1 || true)"
+fi
+if [ -n "$RT_JAR" ]; then
+    BOOT_CP="$BOOT_CP:$RT_JAR"
 fi
 if [ ! -f "${BOOT_CP%%:*}" ]; then
     echo "CLDC/MIDP jars not found: $BOOT_CP" >&2
