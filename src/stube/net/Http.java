@@ -26,7 +26,7 @@ public final class Http
 
     public static byte[] get(String url, int maxBytes) throws IOException
     {
-        int maxAttempts = 6;
+        int maxAttempts = 8;
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
@@ -38,8 +38,7 @@ public final class Http
                 String message = ex.getMessage();
                 String low = message == null ? "" : message.toLowerCase();
                 if (low.startsWith("http ") || low.indexOf("too large") >= 0
-                        || low.indexOf("redirect") >= 0 || low.indexOf("denied") >= 0
-                        || low.indexOf("permission") >= 0 || low.indexOf("cancel") >= 0)
+                        || low.indexOf("redirect") >= 0)
                 {
                     throw ex;
                 }
@@ -52,6 +51,35 @@ public final class Http
             }
         }
         throw new IOException("Connection failed");
+    }
+
+    private static boolean isPayloadComplete(byte[] data)
+    {
+        if (data == null || data.length < 16) { return false; }
+        int searchStart = Math.max(0, data.length - 64);
+        for (int i = searchStart; i <= data.length - 7; i++)
+        {
+            if (data[i] == '<' && data[i + 1] == '/'
+                    && (data[i + 2] == 'h' || data[i + 2] == 'H')
+                    && (data[i + 3] == 't' || data[i + 3] == 'T')
+                    && (data[i + 4] == 'm' || data[i + 4] == 'M')
+                    && (data[i + 5] == 'l' || data[i + 5] == 'L')
+                    && data[i + 6] == '>')
+            {
+                return true;
+            }
+        }
+        if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8)
+        {
+            for (int i = searchStart; i <= data.length - 2; i++)
+            {
+                if ((data[i] & 0xFF) == 0xFF && (data[i + 1] & 0xFF) == 0xD9)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static byte[] getOnce(String url, int maxBytes) throws IOException
@@ -68,6 +96,9 @@ public final class Http
                 conn = (HttpConnection) Connector.open(current);
                 conn.setRequestMethod(HttpConnection.GET);
                 conn.setRequestProperty("User-Agent", USER_AGENT);
+                conn.setRequestProperty("Connection", "close");
+                conn.setRequestProperty("Accept-Encoding", "identity");
+                conn.setRequestProperty("Accept", "*/*");
 
                 int code = conn.getResponseCode();
                 if (code / 100 == 3)
@@ -88,7 +119,7 @@ public final class Http
                 long declared = conn.getLength();
                 if (declared > maxBytes)
                 {
-                                            throw new IOException("Response too large (" + declared + " bytes)");
+                    throw new IOException("Response too large (" + declared + " bytes)");
                 }
                 in = conn.openInputStream();
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream(
@@ -97,7 +128,19 @@ public final class Http
                 int total = 0;
                 while (true)
                 {
-                    int read = in.read(chunk);
+                    int read;
+                    try
+                    {
+                        read = in.read(chunk);
+                    }
+                    catch (IOException readEx)
+                    {
+                        if (isPayloadComplete(bytes.toByteArray()))
+                        {
+                            return bytes.toByteArray();
+                        }
+                        throw readEx;
+                    }
                     if (read < 0) { break; }
                     total += read;
                     if (total > maxBytes)
@@ -105,6 +148,10 @@ public final class Http
                         throw new IOException("Respuesta demasiado grande");
                     }
                     bytes.write(chunk, 0, read);
+                    if (isPayloadComplete(bytes.toByteArray()))
+                    {
+                        break;
+                    }
                 }
                 return bytes.toByteArray();
             }

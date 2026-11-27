@@ -141,6 +141,8 @@ public final class AudioEngine implements PlayerListener
                         Connector.READ);
                 openedConnection.setRequestMethod(HttpConnection.GET);
                 openedConnection.setRequestProperty("User-Agent", Http.USER_AGENT);
+                openedConnection.setRequestProperty("Connection", "close");
+                openedConnection.setRequestProperty("Accept", "audio/*,*/*");
                 int code = openedConnection.getResponseCode();
                 if (code != HttpConnection.HTTP_OK)
                 {
