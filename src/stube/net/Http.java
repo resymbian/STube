@@ -3,9 +3,11 @@ package stube.net;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 import javax.microedition.io.Connector;
 import javax.microedition.io.HttpConnection;
+import javax.microedition.io.SocketConnection;
 
 /**
  * Tiny HTTP GET client for MIDP. Redirects are followed by hand because several
@@ -33,24 +35,132 @@ public final class Http
             {
                 return getOnce(url, maxBytes);
             }
-            catch (IOException ex)
+            catch (Throwable ex)
             {
+                // If HttpConnection failed (e.g. error 136 or MIDP restriction), try raw HTTP/1.0 socket
+                try
+                {
+                    return getViaSocket(url, maxBytes);
+                }
+                catch (Throwable socketEx) { }
+
                 String message = ex.getMessage();
                 String low = message == null ? "" : message.toLowerCase();
                 if (low.startsWith("http ") || low.indexOf("too large") >= 0
                         || low.indexOf("redirect") >= 0)
                 {
-                    throw ex;
+                    if (ex instanceof IOException) { throw (IOException) ex; }
+                    throw new IOException(ex.toString());
                 }
                 if (attempt == maxAttempts)
                 {
-                    throw ex;
+                    if (ex instanceof IOException) { throw (IOException) ex; }
+                    throw new IOException(ex.toString());
                 }
                 // S60 stack waking up / waiting for user IAP / Wi-Fi dialog
                 try { Thread.sleep(2000); } catch (InterruptedException ignored) { }
             }
         }
         throw new IOException("Connection failed");
+    }
+
+    private static byte[] getViaSocket(String url, int maxBytes) throws IOException
+    {
+        String current = url;
+        for (int hop = 0; hop < 5; hop++)
+        {
+            if (!current.startsWith("http://"))
+            {
+                throw new IOException("Only http supported via socket");
+            }
+            int hostStart = 7;
+            int slash = current.indexOf('/', hostStart);
+            String host = slash < 0 ? current.substring(hostStart) : current.substring(hostStart, slash);
+            String path = slash < 0 ? "/" : current.substring(slash);
+            int port = 80;
+            int colon = host.indexOf(':');
+            if (colon >= 0)
+            {
+                try { port = Integer.parseInt(host.substring(colon + 1)); }
+                catch (NumberFormatException ignored) { }
+                host = host.substring(0, colon);
+            }
+
+            SocketConnection sc = null;
+            OutputStream out = null;
+            InputStream in = null;
+            try
+            {
+                sc = (SocketConnection) Connector.open("socket://" + host + ":" + port);
+                out = sc.openOutputStream();
+                String req = "GET " + path + " HTTP/1.0\r\n"
+                        + "Host: " + host + "\r\n"
+                        + "User-Agent: " + USER_AGENT + "\r\n"
+                        + "Connection: close\r\n"
+                        + "Accept: */*\r\n\r\n";
+                out.write(req.getBytes("US-ASCII"));
+                out.flush();
+
+                in = sc.openInputStream();
+                ByteArrayOutputStream headerBytes = new ByteArrayOutputStream();
+                int c;
+                int matched = 0;
+                while ((c = in.read()) >= 0)
+                {
+                    headerBytes.write(c);
+                    if ((matched == 0 || matched == 2) && c == '\r') { matched++; }
+                    else if ((matched == 1 || matched == 3) && c == '\n') { matched++; }
+                    else { matched = (c == '\r' ? 1 : 0); }
+                    if (matched == 4) { break; }
+                }
+                String headers = new String(headerBytes.toByteArray(), "US-ASCII");
+                int space1 = headers.indexOf(' ');
+                if (space1 < 0) { throw new IOException("Invalid HTTP response"); }
+                int space2 = headers.indexOf(' ', space1 + 1);
+                int code = Integer.parseInt(headers.substring(space1 + 1, space2 < 0 ? space1 + 4 : space2));
+                if (code / 100 == 3)
+                {
+                    int locIdx = headers.toLowerCase().indexOf("location:");
+                    if (locIdx >= 0)
+                    {
+                        int locEnd = headers.indexOf('\r', locIdx);
+                        if (locEnd < 0) { locEnd = headers.indexOf('\n', locIdx); }
+                        if (locEnd < 0) { locEnd = headers.length(); }
+                        String loc = headers.substring(locIdx + 9, locEnd).trim();
+                        current = absolute(current, loc);
+                        continue;
+                    }
+                }
+                if (code != 200)
+                {
+                    throw new IOException("HTTP " + code);
+                }
+
+                ByteArrayOutputStream bodyBytes = new ByteArrayOutputStream();
+                byte[] buf = new byte[2048];
+                int n;
+                while ((n = in.read(buf)) >= 0)
+                {
+                    bodyBytes.write(buf, 0, n);
+                    if (bodyBytes.size() > maxBytes)
+                    {
+                        throw new IOException("Response too large");
+                    }
+                    if (isPayloadComplete(bodyBytes.toByteArray()))
+                    {
+                        break;
+                    }
+                }
+                return bodyBytes.toByteArray();
+            }
+            finally
+            {
+                if (in != null) { try { in.close(); } catch (Throwable ignored) { } }
+                if (out != null) { try { out.close(); } catch (Throwable ignored) { } }
+                if (sc != null) { try { sc.close(); } catch (Throwable ignored) { } }
+            }
+        }
+        throw new IOException("Too many redirects");
     }
 
     private static boolean isPayloadComplete(byte[] data)
@@ -95,10 +205,10 @@ public final class Http
                 // displays the interactive Access Point selection dialog if needed.
                 conn = (HttpConnection) Connector.open(current);
                 conn.setRequestMethod(HttpConnection.GET);
-                conn.setRequestProperty("User-Agent", USER_AGENT);
-                conn.setRequestProperty("Connection", "close");
-                conn.setRequestProperty("Accept-Encoding", "identity");
-                conn.setRequestProperty("Accept", "*/*");
+                try { conn.setRequestProperty("User-Agent", USER_AGENT); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Connection", "close"); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Accept-Encoding", "identity"); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Accept", "*/*"); } catch (Throwable ignored) { }
 
                 int code = conn.getResponseCode();
                 if (code / 100 == 3)
