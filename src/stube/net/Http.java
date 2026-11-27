@@ -26,26 +26,32 @@ public final class Http
 
     public static byte[] get(String url, int maxBytes) throws IOException
     {
-        try
+        int maxAttempts = 6;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            return getOnce(url, maxBytes);
-        }
-        catch (IOException first)
-        {
-            // A numeric IOException from the S60 stack ("136", "-34") often
-            // means the access point was still waking up. Give it one quiet
-            // retry; definitive HTTP errors are not repeated.
-            String message = first.getMessage();
-            String low = message == null ? "" : message.toLowerCase();
-            if (low.startsWith("http ") || low.indexOf("too large") >= 0
-                    || low.indexOf("redirect") >= 0 || low.indexOf("denied") >= 0
-                    || low.indexOf("permission") >= 0 || low.indexOf("cancel") >= 0)
+            try
             {
-                throw first;
+                return getOnce(url, maxBytes);
             }
-            try { Thread.sleep(700); } catch (InterruptedException ignored) { }
-            return getOnce(url, maxBytes);
+            catch (IOException ex)
+            {
+                String message = ex.getMessage();
+                String low = message == null ? "" : message.toLowerCase();
+                if (low.startsWith("http ") || low.indexOf("too large") >= 0
+                        || low.indexOf("redirect") >= 0 || low.indexOf("denied") >= 0
+                        || low.indexOf("permission") >= 0 || low.indexOf("cancel") >= 0)
+                {
+                    throw ex;
+                }
+                if (attempt == maxAttempts)
+                {
+                    throw ex;
+                }
+                // S60 stack waking up / waiting for user IAP / Wi-Fi dialog
+                try { Thread.sleep(2000); } catch (InterruptedException ignored) { }
+            }
         }
+        throw new IOException("Connection failed");
     }
 
     private static byte[] getOnce(String url, int maxBytes) throws IOException

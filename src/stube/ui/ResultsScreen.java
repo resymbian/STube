@@ -34,6 +34,10 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
         super(app);
         this.query = query;
         setMenu(new MenuItem[] {
+            new MenuItem("Retry search", "Try connecting again", new Action()
+            {
+                public void run() { search(); }
+            }, true),
             new MenuItem("Play audio", "Use the built-in player", new Action()
             {
                 public void run()
@@ -202,7 +206,11 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
     private void paintLoading(Graphics g, int width)
     {
         UiChrome.indeterminate(g, theme, 12, 50, width - 24, 3, frame);
-        int y = 62;
+        g.setFont(fonts.small);
+        g.setColor(theme.secondary);
+        g.drawString("Connecting to network...", width / 2, 58,
+                Graphics.TOP | Graphics.HCENTER);
+        int y = 76;
         for (int i = 0; i < 3 && y < bodyBottom() - 60; i++)
         {
             UiChrome.card(g, theme, 6, y, width - 12, 66, 8,
@@ -248,7 +256,7 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
                     Graphics.TOP | Graphics.HCENTER);
         }
         g.setColor(theme.muted);
-        g.drawString("Open to try again", cx, 218,
+        g.drawString("Press Retry to try again", cx, 218,
                 Graphics.TOP | Graphics.HCENTER);
     }
 
@@ -418,6 +426,11 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
 
     protected void onSelect()
     {
+        if (error != null && videos.size() == 0)
+        {
+            search();
+            return;
+        }
         openSelected();
     }
 
