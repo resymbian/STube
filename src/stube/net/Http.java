@@ -274,6 +274,47 @@ public final class Http
         throw new IOException("Demasiadas redirecciones");
     }
 
+    /**
+     * Response code for a URL, without reading the body.
+     *
+     * MIDP only fetches the payload once openInputStream() is called, so this
+     * is the cheap way to ask "is this stream actually being served?" before
+     * handing the URL to RealPlayer, which would otherwise open the phone's
+     * player and die on an error page. Redirects are followed; the code of the
+     * final response is what comes back.
+     */
+    public static int status(String url) throws IOException
+    {
+        String current = url;
+        for (int hop = 0; hop < 5; hop++)
+        {
+            HttpConnection conn = null;
+            try
+            {
+                conn = (HttpConnection) Connector.open(current);
+                conn.setRequestMethod(HttpConnection.GET);
+                try { conn.setRequestProperty("User-Agent", USER_AGENT); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Connection", "close"); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Accept-Encoding", "identity"); } catch (Throwable ignored) { }
+
+                int code = conn.getResponseCode();
+                if (code / 100 == 3)
+                {
+                    String location = conn.getHeaderField("Location");
+                    if (location == null || location.length() == 0) { return code; }
+                    current = absolute(current, location);
+                    continue;
+                }
+                return code;
+            }
+            finally
+            {
+                if (conn != null) { try { conn.close(); } catch (Throwable ignored) { } }
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+
     public static String getText(String url, int maxBytes) throws IOException
     {
         byte[] bytes = get(url, maxBytes);

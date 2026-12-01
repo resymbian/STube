@@ -11,7 +11,7 @@ A J2ME client for [S60Tube](https://s60tube.io.vn/) designed for the **Nokia E51
 - **YouTube Search via S60Tube**: Browse results with thumbnails, channel names, duration, and pagination.
 - **Flexible Playback Options**:
   - **Music** — Integrated MIDP MP3 audio player from S60Tube.
-  - **MP4 Video** — Delegated via `MIDlet.platformRequest()` to RealPlayer without loading video streams into Java heap.
+  - **MP4 Video** — Delegated via `MIDlet.platformRequest()` to RealPlayer without loading video streams into Java heap. The stream URL is checked first, so a video S60Tube is not serving yet is reported in the menu instead of opening a player that closes immediately.
   - **3GP Video** — Native lightweight video format if provided by S60Tube.
   - **Direct RTSP** — Real-Time Streaming Protocol for smooth network playback.
 - **Full-Screen Audio Player**: Shows album art / cover, track title, elapsed time, progress bar, and softkey/D-pad controls.

@@ -91,7 +91,59 @@ public final class S60TubeApi
         {
             links.mp4 = videoFallbackUrl(video);
         }
+        probeVideo(links);
         return links;
+    }
+
+    /**
+     * Ask the media endpoint whether it is really serving the stream.
+     *
+     * The detail page lists a playback URL whatever state the media service is
+     * in, and a dead one answers with an error page rather than a file. Handing
+     * that to RealPlayer opens the player and closes it on the first read, with
+     * nothing on screen explaining why, so the URL is checked first.
+     */
+    private void probeVideo(VideoLinks links)
+    {
+        links.availability = VideoLinks.UNAVAILABLE;
+        links.problem = "";
+
+        String[] candidates = new String[] { links.mp4, links.threeGp };
+        int lastCode = -1;
+
+        for (int i = 0; i < candidates.length; i++)
+        {
+            String url = candidates[i];
+            if (url == null || url.length() == 0) { continue; }
+            if (!url.toLowerCase().startsWith("http"))
+            {
+                // RTSP cannot be probed from MIDP; let the player have it.
+                links.availability = VideoLinks.READY;
+                return;
+            }
+            int code = -1;
+            try { code = Http.status(url); }
+            catch (Throwable ignored) { }
+            lastCode = code;
+
+            if (code == 200 || code == 206)
+            {
+                links.availability = VideoLinks.READY;
+                links.problem = "";
+                return;
+            }
+            if (code == 202)
+            {
+                links.availability = VideoLinks.PROCESSING;
+                links.problem = "S60Tube is still preparing this video";
+                return;
+            }
+        }
+
+        links.availability = VideoLinks.UNAVAILABLE;
+        links.problem = lastCode > 0
+                ? "S60Tube is not serving video (HTTP " + lastCode + ")"
+                : "S60Tube is not serving this video";
     }
 
     public AudioState resolveAudio(Video video) throws IOException
@@ -308,16 +360,28 @@ public final class S60TubeApi
 
         boolean processing = Text.containsIgnoreCase(html, "processing")
                 || Text.containsIgnoreCase(html, "procesando");
-        if (processing && state.url == null)
+
+        // The page's status lags behind the stream service: it keeps saying
+        // "processing 0%" long after /audioplayback started returning audio.
+        // Ask the endpoint itself before believing the page, otherwise the app
+        // sits on "preparing the audio" while the track is playable.
+        if (state.url == null)
         {
-            state.status = AudioState.PROCESSING;
-            state.progress = progress(html);
-            state.message = "S60Tube is preparing the audio";
-            return state;
-        }
-        if (state.url == null && Text.containsIgnoreCase(html, "audioplayback"))
-        {
-            state.url = audioStreamUrl(video);
+            int code = -1;
+            try { code = Http.status(audioStreamUrl(video)); }
+            catch (Throwable ignored) { }
+
+            if (code == 200 || code == 206)
+            {
+                state.url = audioStreamUrl(video);
+            }
+            else if (code == 202 || processing)
+            {
+                state.status = AudioState.PROCESSING;
+                state.progress = progress(html);
+                state.message = "S60Tube is preparing the audio";
+                return state;
+            }
         }
         if (state.url != null)
         {

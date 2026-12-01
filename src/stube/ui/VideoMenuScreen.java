@@ -59,6 +59,8 @@ public final class VideoMenuScreen extends BaseScreen
                     {
                         VideoLinks fallback = new VideoLinks();
                         fallback.mp4 = app.api.videoFallbackUrl(video);
+                        fallback.availability = VideoLinks.UNAVAILABLE;
+                        fallback.problem = "Could not read S60Tube's video page";
                         links = fallback;
                     }
                     if (app.settings.prefer3gp && links.has3gp() && focus == 1)
@@ -120,11 +122,27 @@ public final class VideoMenuScreen extends BaseScreen
         int rowH = 36;
         drawOption(g, 0, 8, y, width - 16, rowH, "Music", "Built-in player",
                 true, true);
-        drawOption(g, 1, 8, y + rowH + 4, width - 16, rowH, "MP4",
-                links != null && links.hasMp4() && links.quality != null
-                        && links.quality.length() > 0
-                        ? links.quality + " \u00b7 RealPlayer" : "RealPlayer",
-                true, false);
+        String mp4Hint;
+        if (links == null || links.availability == VideoLinks.UNKNOWN)
+        {
+            mp4Hint = "RealPlayer";
+        }
+        else if (links.isProcessing())
+        {
+            mp4Hint = "S60Tube is still preparing it";
+        }
+        else if (!links.isReady())
+        {
+            mp4Hint = "Server is not serving it";
+        }
+        else
+        {
+            mp4Hint = links.quality != null && links.quality.length() > 0
+                    ? links.quality + " \u00b7 RealPlayer" : "RealPlayer";
+        }
+
+        drawOption(g, 1, 8, y + rowH + 4, width - 16, rowH, "MP4", mp4Hint,
+                links == null || links.isReady(), false);
         drawOption(g, 2, 8, y + (rowH + 4) * 2, width - 16, rowH, "3GP",
                 links != null && links.has3gp() ? "Lightweight" : "Not available",
                 links != null && links.has3gp(), false);
@@ -220,6 +238,21 @@ public final class VideoMenuScreen extends BaseScreen
         }
         if (which == 1)
         {
+            if (links != null && !links.isReady())
+            {
+                // Nothing to hand to RealPlayer: the media endpoint answered
+                // with an error page. Say what it said and ask again, because
+                // the service comes back on its own schedule.
+                String problem = links.problem;
+                if (problem == null || problem.length() == 0)
+                {
+                    problem = "S60Tube is not serving this video";
+                }
+                showToast(problem + " \u00b7 retrying");
+                resolvedOnce = false;
+                resolve();
+                return;
+            }
             String url = links != null && links.hasMp4()
                     ? links.mp4 : app.api.videoFallbackUrl(video);
             open(url);
