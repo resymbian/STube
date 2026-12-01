@@ -249,8 +249,13 @@ public final class VideoMenuScreen extends BaseScreen
                     problem = "S60Tube is not serving this video";
                 }
                 showToast(problem + " \u00b7 retrying");
+                // Music comes from a different endpoint and usually keeps
+                // working while video does not, so land the selection on it
+                // instead of leaving the user on a dead row.
+                focus = 0;
                 resolvedOnce = false;
                 resolve();
+                repaint();
                 return;
             }
             String url = links != null && links.hasMp4()
