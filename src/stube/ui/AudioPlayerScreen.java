@@ -106,19 +106,17 @@ public final class AudioPlayerScreen extends BaseScreen implements ThumbnailLoad
         int coverH = ThumbnailLoader.COVER_H;
         int coverX = (width - coverW) / 2;
         int coverY = 50;
-        g.setColor(0x050607);
-        g.fillRoundRect(coverX + 3, coverY + 4, coverW, coverH, 8, 8);
         Image cover = app.thumbs.coverFor(video);
         if (cover != null)
         {
             g.drawImage(cover, coverX, coverY, Graphics.TOP | Graphics.LEFT);
-            g.setColor(theme.border);
-            g.drawRoundRect(coverX, coverY, coverW - 1, coverH - 1, 8, 8);
         }
         else
         {
             drawCoverPlaceholder(g, coverX, coverY, coverW, coverH);
         }
+        g.setColor(theme.border);
+        g.drawRect(coverX, coverY, coverW - 1, coverH - 1);
 
         if (app.audioPreparing() || app.audioProcessing()
                 || app.audio.getState() == AudioEngine.LOADING)
@@ -128,15 +126,11 @@ public final class AudioPlayerScreen extends BaseScreen implements ThumbnailLoad
         else if (app.audio.getState() == AudioEngine.PAUSED
                 || app.audio.getState() == AudioEngine.FINISHED)
         {
-            g.setColor(theme.surfaceRaised);
-            g.fillArc(coverX + coverW / 2 - 21, coverY + coverH / 2 - 21, 42, 42, 0, 360);
-            g.setColor(theme.accent);
-            g.drawArc(coverX + coverW / 2 - 21, coverY + coverH / 2 - 21, 42, 42, 0, 360);
-            UiChrome.play(g, coverX + coverW / 2 + 2, coverY + coverH / 2, 15, 0xFFFFFF);
-        }
-        else if (app.audio.getState() == AudioEngine.PLAYING)
-        {
-            drawEqualizer(g, coverX + coverW - 34, coverY + 10);
+            g.setColor(0xAA000000);
+            g.fillRect(coverX + coverW / 2 - 16, coverY + coverH / 2 - 16, 32, 32);
+            g.setColor(theme.border);
+            g.drawRect(coverX + coverW / 2 - 16, coverY + coverH / 2 - 16, 31, 31);
+            UiChrome.play(g, coverX + coverW / 2 + 2, coverY + coverH / 2, 13, 0xFFFFFF);
         }
 
         int titleY = coverY + coverH + 9;
@@ -236,63 +230,37 @@ public final class AudioPlayerScreen extends BaseScreen implements ThumbnailLoad
     private void drawCoverPlaceholder(Graphics g, int x, int y, int w, int h)
     {
         g.setColor(theme.surfaceRaised);
-        g.fillRoundRect(x, y, w, h, 8, 8);
-        g.setColor(0x241013);
-        g.fillRect(x, y + 18, w, 18);
-        g.fillRect(x, y + h - 30, w, 12);
-        g.setColor(theme.accentSoft);
-        g.fillArc(x + w / 2 - 26, y + h / 2 - 26, 52, 52, 0, 360);
-        UiChrome.music(g, x + w / 2, y + h / 2, 26, theme.accent);
-        g.setColor(theme.border);
-        g.drawRoundRect(x, y, w - 1, h - 1, 8, 8);
+        g.fillRect(x, y, w, h);
+        UiChrome.music(g, x + w / 2, y + h / 2, 24, theme.muted);
     }
 
     private void drawCoverLoading(Graphics g, int x, int y, int w, int h)
     {
         g.setColor(0x99000000);
-        g.fillRoundRect(x, y, w, h, 8, 8);
+        g.fillRect(x, y, w, h);
         UiChrome.spinner(g, theme, x + w / 2, y + h / 2, 8, frame);
-    }
-
-    private void drawEqualizer(Graphics g, int x, int y)
-    {
-        g.setColor(0xCC000000);
-        g.fillRoundRect(x - 5, y - 4, 34, 25, 5, 5);
-        for (int i = 0; i < 4; i++)
-        {
-            int h = 4 + Math.abs((frame * 3 + i * 7) % 14);
-            g.setColor(i % 2 == 0 ? theme.accent : 0xFFFFFF);
-            g.fillRect(x + i * 6, y + 16 - h, 3, h);
-        }
     }
 
     private void drawControls(Graphics g, int width)
     {
-        int cy = 266;
-        int[] centers = { 45, 95, 145, 195 };
+        int cy = 262;
         int state = app.audio.getState();
-        for (int i = 0; i < 4; i++)
-        {
-            int r = i == 1 ? 22 : 18;
-            g.setColor(i == 1 ? theme.accent : theme.surfaceRaised);
-            g.fillArc(centers[i] - r, cy - r, r * 2, r * 2, 0, 360);
-            if (i != 1)
-            {
-                g.setColor(theme.border);
-                g.drawArc(centers[i] - r, cy - r, r * 2, r * 2, 0, 360);
-            }
-        }
-        UiChrome.prev(g, centers[0], cy, 14, theme.text);
+        UiChrome.prev(g, 54, cy, 13, theme.secondary);
         if (state == AudioEngine.PLAYING)
         {
-            UiChrome.pause(g, centers[1], cy, 16, 0xFFFFFF);
+            UiChrome.pause(g, 102, cy, 15, theme.accent);
         }
         else
         {
-            UiChrome.play(g, centers[1] + 1, cy, 17, 0xFFFFFF);
+            UiChrome.play(g, 103, cy, 16, theme.accent);
         }
-        UiChrome.stop(g, centers[2], cy, 15, theme.text);
-        UiChrome.next(g, centers[3], cy, 14, theme.text);
+        UiChrome.stop(g, 150, cy, 13, theme.secondary);
+        UiChrome.next(g, 194, cy, 13, theme.secondary);
+
+        g.setFont(fonts.small);
+        g.setColor(theme.muted);
+        g.drawString("Vol " + app.settings.volume + "%", width / 2, cy + 16,
+                Graphics.TOP | Graphics.HCENTER);
     }
 
     protected boolean needsAnimation()

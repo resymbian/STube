@@ -59,10 +59,12 @@ public final class SettingsScreen extends BaseScreen
         if (selected)
         {
             g.setColor(theme.selection);
-            g.fillRoundRect(6, y + 2, width - 12, ROW_HEIGHT - 4, 7, 7);
+            g.fillRect(0, y, width, ROW_HEIGHT);
             g.setColor(theme.accent);
-            g.fillRoundRect(6, y + 9, 3, ROW_HEIGHT - 18, 3, 3);
+            g.fillRect(0, y, 2, ROW_HEIGHT);
         }
+        g.setColor(theme.border);
+        g.fillRect(8, y + ROW_HEIGHT - 1, width - 16, 1);
         g.setFont(fonts.body);
         g.setColor(theme.text);
         int valueWidth = value.length() > 0 ? fonts.smallBold.stringWidth(value) + 18 : 0;

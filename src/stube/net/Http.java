@@ -28,37 +28,43 @@ public final class Http
 
     public static byte[] get(String url, int maxBytes) throws IOException
     {
-        int maxAttempts = 8;
+        int maxAttempts = 3;
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
+            Throwable firstError = null;
+            if (url.startsWith("http://"))
+            {
+                try
+                {
+                    return getViaSocket(url, maxBytes);
+                }
+                catch (Throwable socketEx)
+                {
+                    firstError = socketEx;
+                }
+            }
             try
             {
                 return getOnce(url, maxBytes);
             }
             catch (Throwable ex)
             {
-                // If HttpConnection failed (e.g. error 136 or MIDP restriction), try raw HTTP/1.0 socket
-                try
-                {
-                    return getViaSocket(url, maxBytes);
-                }
-                catch (Throwable socketEx) { }
-
-                String message = ex.getMessage();
+                if (firstError == null) { firstError = ex; }
+                String message = firstError.getMessage();
                 String low = message == null ? "" : message.toLowerCase();
                 if (low.startsWith("http ") || low.indexOf("too large") >= 0
                         || low.indexOf("redirect") >= 0)
                 {
-                    if (ex instanceof IOException) { throw (IOException) ex; }
-                    throw new IOException(ex.toString());
+                    if (firstError instanceof IOException) { throw (IOException) firstError; }
+                    throw new IOException(firstError.toString());
                 }
                 if (attempt == maxAttempts)
                 {
-                    if (ex instanceof IOException) { throw (IOException) ex; }
-                    throw new IOException(ex.toString());
+                    if (firstError instanceof IOException) { throw (IOException) firstError; }
+                    throw new IOException(firstError.toString());
                 }
                 // S60 stack waking up / waiting for user IAP / Wi-Fi dialog
-                try { Thread.sleep(2000); } catch (InterruptedException ignored) { }
+                try { Thread.sleep(1000); } catch (InterruptedException ignored) { }
             }
         }
         throw new IOException("Connection failed");
@@ -285,6 +291,27 @@ public final class Http
      */
     public static int status(String url) throws IOException
     {
+        if (url.startsWith("http://"))
+        {
+            try
+            {
+                return statusViaSocket(url);
+            }
+            catch (Throwable ignored) { }
+        }
+        try
+        {
+            return statusOnce(url);
+        }
+        catch (Throwable ex)
+        {
+            if (ex instanceof IOException) { throw (IOException) ex; }
+            throw new IOException(ex.toString());
+        }
+    }
+
+    private static int statusOnce(String url) throws IOException
+    {
         String current = url;
         for (int hop = 0; hop < 5; hop++)
         {
@@ -310,6 +337,82 @@ public final class Http
             finally
             {
                 if (conn != null) { try { conn.close(); } catch (Throwable ignored) { } }
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private static int statusViaSocket(String url) throws IOException
+    {
+        String current = url;
+        for (int hop = 0; hop < 5; hop++)
+        {
+            if (!current.startsWith("http://"))
+            {
+                throw new IOException("Only http supported via socket");
+            }
+            int hostStart = 7;
+            int slash = current.indexOf('/', hostStart);
+            String host = slash < 0 ? current.substring(hostStart) : current.substring(hostStart, slash);
+            String path = slash < 0 ? "/" : current.substring(slash);
+            int port = 80;
+            int colon = host.indexOf(':');
+            if (colon >= 0)
+            {
+                try { port = Integer.parseInt(host.substring(colon + 1)); }
+                catch (NumberFormatException ignored) { }
+                host = host.substring(0, colon);
+            }
+            SocketConnection sc = null;
+            OutputStream out = null;
+            InputStream in = null;
+            try
+            {
+                sc = (SocketConnection) Connector.open("socket://" + host + ":" + port);
+                out = sc.openOutputStream();
+                String req = "HEAD " + path + " HTTP/1.0\r\n"
+                        + "Host: " + host + "\r\n"
+                        + "User-Agent: " + USER_AGENT + "\r\n"
+                        + "Connection: close\r\n\r\n";
+                out.write(req.getBytes("US-ASCII"));
+                out.flush();
+
+                in = sc.openInputStream();
+                ByteArrayOutputStream headerBytes = new ByteArrayOutputStream();
+                int c;
+                int matched = 0;
+                while ((c = in.read()) >= 0)
+                {
+                    headerBytes.write(c);
+                    if ((matched == 0 || matched == 2) && c == '\r') { matched++; }
+                    else if ((matched == 1 || matched == 3) && c == '\n') { matched++; }
+                    else { matched = (c == '\r' ? 1 : 0); }
+                    if (matched == 4) { break; }
+                }
+                String headers = new String(headerBytes.toByteArray(), "US-ASCII");
+                int space1 = headers.indexOf(' ');
+                if (space1 < 0) { throw new IOException("Invalid HTTP response"); }
+                int space2 = headers.indexOf(' ', space1 + 1);
+                int code = Integer.parseInt(headers.substring(space1 + 1, space2 < 0 ? space1 + 4 : space2));
+                if (code / 100 == 3)
+                {
+                    int locIdx = headers.toLowerCase().indexOf("location:");
+                    if (locIdx >= 0)
+                    {
+                        int locEnd = headers.indexOf('\r', locIdx);
+                        if (locEnd < 0) { locEnd = headers.indexOf('\n', locIdx); }
+                        if (locEnd < 0) { locEnd = headers.length(); }
+                        current = absolute(current, headers.substring(locIdx + 9, locEnd).trim());
+                        continue;
+                    }
+                }
+                return code;
+            }
+            finally
+            {
+                if (in != null) { try { in.close(); } catch (Throwable ignored) { } }
+                if (out != null) { try { out.close(); } catch (Throwable ignored) { } }
+                if (sc != null) { try { sc.close(); } catch (Throwable ignored) { } }
             }
         }
         throw new IOException("Too many redirects");

@@ -19,7 +19,7 @@ public final class VideoMenuScreen extends BaseScreen
     private volatile VideoLinks links;
     private volatile boolean resolving;
     private volatile boolean resolvedOnce;
-    private volatile int focus = 1;
+    private volatile int focus = 0;
 
     public VideoMenuScreen(final StubeMidlet app, final Video video,
                            final Vector list, final int index)
@@ -63,7 +63,11 @@ public final class VideoMenuScreen extends BaseScreen
                         fallback.problem = "Could not read S60Tube's video page";
                         links = fallback;
                     }
-                    if (app.settings.prefer3gp && links.has3gp() && focus == 1)
+                    if (found != null && !found.isReady())
+                    {
+                        focus = 0;
+                    }
+                    else if (app.settings.prefer3gp && links.has3gp() && focus == 1)
                     {
                         focus = 2;
                     }
@@ -76,17 +80,19 @@ public final class VideoMenuScreen extends BaseScreen
     protected void paintBody(Graphics g, int top, int bottom)
     {
         int width = getWidth();
-        UiChrome.header(g, theme, fonts, width, "Play", "Choose a player", true);
+        UiChrome.header(g, theme, fonts, width, "Play",
+                video.channel.length() > 0 ? video.channel : "S60Tube", true);
 
-        int cardX = 8;
-        int cardY = 46;
-        int cardW = width - 16;
-        int cardH = 62;
-        UiChrome.card(g, theme, cardX, cardY, cardW, cardH, 8,
-                theme.surface, theme.border);
+        int cardY = 42;
+        int cardH = 64;
+        g.setColor(theme.surface);
+        g.fillRect(0, cardY, width, cardH);
+        g.setColor(theme.border);
+        g.fillRect(0, cardY + cardH - 1, width, 1);
+
         Image image = app.thumbs.get(video);
-        int thumbX = cardX + 6;
-        int thumbY = cardY + 4;
+        int thumbX = 8;
+        int thumbY = cardY + 5;
         if (image != null)
         {
             g.drawImage(image, thumbX, thumbY, Graphics.TOP | Graphics.LEFT);
@@ -96,32 +102,32 @@ public final class VideoMenuScreen extends BaseScreen
             UiChrome.placeholderThumb(g, theme, fonts, thumbX, thumbY, 96, 54,
                     video.title);
         }
+        g.setColor(theme.border);
+        g.drawRect(thumbX, thumbY, 95, 53);
+
         int textX = thumbX + 96 + 8;
-        int textW = cardX + cardW - 8 - textX;
+        int textW = width - 8 - textX;
         g.setFont(fonts.bold);
         g.setColor(theme.text);
         String[] title = Text.wrap(fonts.bold, video.title, textW, 2);
-        g.drawString(title[0], textX, cardY + 7, Graphics.TOP | Graphics.LEFT);
-        g.drawString(title[1], textX, cardY + 7 + fonts.bold.getHeight(),
+        g.drawString(title[0], textX, cardY + 8, Graphics.TOP | Graphics.LEFT);
+        g.drawString(title[1], textX, cardY + 8 + fonts.bold.getHeight(),
                 Graphics.TOP | Graphics.LEFT);
-        g.setFont(fonts.small);
-        g.setColor(theme.secondary);
-        String channel = video.channel.length() > 0 ? video.channel : "S60Tube";
-        g.drawString(Text.ellipsize(fonts.small, channel, textW),
-                textX, cardY + 44, Graphics.TOP | Graphics.LEFT);
-
-        g.setFont(fonts.smallBold);
-        g.setColor(theme.muted);
-        g.drawString("OUTPUT", 10, 114, Graphics.TOP | Graphics.LEFT);
-        if (resolving)
+        if (video.duration.length() > 0)
         {
-            UiChrome.spinner(g, theme, width - 18, 119, 6, frame);
+            g.setFont(fonts.small);
+            g.setColor(theme.muted);
+            g.drawString(video.duration, textX, cardY + 44, Graphics.TOP | Graphics.LEFT);
         }
 
-        int y = 130;
-        int rowH = 36;
-        drawOption(g, 0, 8, y, width - 16, rowH, "Music", "Built-in player",
-                true, true);
+        if (resolving)
+        {
+            UiChrome.spinner(g, theme, width - 16, 21, 5, frame);
+        }
+
+        int y = cardY + cardH;
+        int rowH = 38;
+        drawOption(g, 0, y, width, rowH, "Music", "Built-in player", true);
         String mp4Hint;
         if (links == null || links.availability == VideoLinks.UNKNOWN)
         {
@@ -129,76 +135,52 @@ public final class VideoMenuScreen extends BaseScreen
         }
         else if (links.isProcessing())
         {
-            mp4Hint = "S60Tube is still preparing it";
+            mp4Hint = "Preparing...";
         }
         else if (!links.isReady())
         {
-            mp4Hint = "Server is not serving it";
+            mp4Hint = "Unavailable";
         }
         else
         {
             mp4Hint = links.quality != null && links.quality.length() > 0
-                    ? links.quality + " \u00b7 RealPlayer" : "RealPlayer";
+                    ? links.quality : "RealPlayer";
         }
 
-        drawOption(g, 1, 8, y + rowH + 4, width - 16, rowH, "MP4", mp4Hint,
-                links == null || links.isReady(), false);
-        drawOption(g, 2, 8, y + (rowH + 4) * 2, width - 16, rowH, "3GP",
-                links != null && links.has3gp() ? "Lightweight" : "Not available",
-                links != null && links.has3gp(), false);
-        drawOption(g, 3, 8, y + (rowH + 4) * 3, width - 16, rowH, "RTSP",
-                links != null && links.hasRtsp() ? "Live stream" : "Not available",
-                links != null && links.hasRtsp(), false);
+        drawOption(g, 1, y + rowH, width, rowH, "MP4 Video", mp4Hint,
+                links == null || links.isReady());
+        drawOption(g, 2, y + rowH * 2, width, rowH, "3GP Video",
+                links != null && links.has3gp() ? "RealPlayer" : "Unavailable",
+                links != null && links.has3gp());
+        drawOption(g, 3, y + rowH * 3, width, rowH, "RTSP Stream",
+                links != null && links.hasRtsp() ? "RealPlayer" : "Unavailable",
+                links != null && links.hasRtsp());
     }
 
-    private void drawOption(Graphics g, int which, int x, int y, int w, int h,
-                            String label, String hint, boolean enabled,
-                            boolean accentIcon)
+    private void drawOption(Graphics g, int which, int y, int width, int h,
+                            String label, String hint, boolean enabled)
     {
         boolean selected = focus == which;
-        UiChrome.card(g, theme, x, y, w, h, 8,
-                selected ? theme.selection : theme.surface,
-                selected ? theme.accent : theme.border);
         if (selected)
         {
+            g.setColor(theme.selection);
+            g.fillRect(0, y, width, h);
             g.setColor(theme.accent);
-            g.fillRoundRect(x, y + 8, 3, h - 16, 3, 3);
+            g.fillRect(0, y, 2, h);
         }
-        int cx = x + 21;
-        int cy = y + h / 2;
-        g.setColor(enabled ? (accentIcon ? theme.accentSoft : theme.surfaceRaised)
-                : theme.surfaceRaised);
-        g.fillArc(cx - 13, cy - 13, 26, 26, 0, 360);
-        int color = enabled ? (accentIcon ? theme.accent : theme.text) : theme.muted;
-        if (which == 0)
-        {
-            UiChrome.music(g, cx, cy, 14, color);
-        }
-        else if (which == 1)
-        {
-            UiChrome.video(g, cx, cy, 15, color);
-        }
-        else if (which == 2)
-        {
-            g.setFont(fonts.smallBold);
-            g.setColor(color);
-            g.drawString("3G", cx, cy - 5, Graphics.TOP | Graphics.HCENTER);
-        }
-        else
-        {
-            g.setColor(color);
-            g.drawArc(cx - 9, cy - 4, 10, 10, 300, 120);
-            g.drawArc(cx - 9, cy - 9, 18, 18, 300, 120);
-            g.fillArc(cx + 5, cy - 2, 4, 4, 0, 360);
-        }
+        g.setColor(theme.border);
+        g.fillRect(8, y + h - 1, width - 16, 1);
 
-        g.setFont(fonts.smallBold);
+        g.setFont(selected ? fonts.bold : fonts.body);
         g.setColor(enabled ? theme.text : theme.muted);
-        g.drawString(label, x + 40, y + 5, Graphics.TOP | Graphics.LEFT);
+        g.drawString(label, 12, y + (h - fonts.body.getHeight()) / 2,
+                Graphics.TOP | Graphics.LEFT);
+
         g.setFont(fonts.small);
-        g.setColor(enabled ? theme.secondary : theme.muted);
-        g.drawString(Text.ellipsize(fonts.small, hint, w - 48),
-                x + 40, y + 20, Graphics.TOP | Graphics.LEFT);
+        g.setColor(enabled ? (selected ? theme.accent : theme.secondary) : theme.muted);
+        g.drawString(Text.ellipsize(fonts.small, hint, width / 2),
+                width - 12, y + (h - fonts.small.getHeight()) / 2,
+                Graphics.TOP | Graphics.RIGHT);
     }
 
     protected boolean needsAnimation()

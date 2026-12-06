@@ -80,7 +80,7 @@ public class StubeMidlet extends MIDlet implements AudioEngine.Listener
         if (!started)
         {
             started = true;
-            showRoot(new SplashScreen(this));
+            goHome();
         }
     }
 

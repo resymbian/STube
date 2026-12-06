@@ -16,31 +16,33 @@ import stube.media.AudioEngine;
 import stube.model.Video;
 import stube.util.Text;
 
-/** A quiet search landing page: logo, one search field, a few chips. */
+/** Search landing page: search bar, recent queries and mini player. */
 public final class HomeScreen extends BaseScreen
 {
-    private final String[] suggestions = { "Nokia", "Music", "Retro", "Technology" };
-    private final Vector chips = new Vector();
-    private final Vector recentFlags = new Vector();
+    private final Vector recents = new Vector();
     private int focus;
 
     public HomeScreen(final StubeMidlet app)
     {
         super(app);
         setMenu(new MenuItem[] {
-            new MenuItem("Settings", "Server and volume", new Action()
+            new MenuItem("Search", "", new Action()
+            {
+                public void run() { openSearchBox(); }
+            }, true),
+            new MenuItem("Settings", "", new Action()
             {
                 public void run() { app.openSettings(); }
             }, true),
-            new MenuItem("About STube", "Version and credits", new Action()
-            {
-                public void run() { app.openAbout(); }
-            }, true),
-            new MenuItem("Open link...", "RTSP, MP4 or any URL", new Action()
+            new MenuItem("Open link...", "", new Action()
             {
                 public void run() { app.openManualLink(); }
             }, true),
-            new MenuItem("Exit", "Close STube", new Action()
+            new MenuItem("About", "", new Action()
+            {
+                public void run() { app.openAbout(); }
+            }, true),
+            new MenuItem("Exit", "", new Action()
             {
                 public void run() { app.exit(); }
             }, true)
@@ -49,21 +51,10 @@ public final class HomeScreen extends BaseScreen
 
     public void refresh()
     {
-        chips.removeAllElements();
-        recentFlags.removeAllElements();
-        for (int i = 0; i < suggestions.length; i++)
+        recents.removeAllElements();
+        for (int i = 0; i < app.recent.size() && i < 5; i++)
         {
-            chips.addElement(suggestions[i]);
-            recentFlags.addElement(Boolean.FALSE);
-        }
-        for (int i = 0; i < app.recent.size() && i < 2; i++)
-        {
-            String query = app.recent.at(i);
-            if (!chips.contains(query))
-            {
-                chips.addElement(query);
-                recentFlags.addElement(Boolean.TRUE);
-            }
+            recents.addElement(app.recent.at(i));
         }
         if (focus >= focusCount()) { focus = 0; }
         repaint();
@@ -71,85 +62,89 @@ public final class HomeScreen extends BaseScreen
 
     private int focusCount()
     {
-        return 1 + chips.size() + (app.hasAudio() ? 1 : 0);
+        return 1 + recents.size() + (app.hasAudio() ? 1 : 0);
     }
 
     private int miniFocus()
     {
-        return app.hasAudio() ? 1 + chips.size() : -1;
+        return app.hasAudio() ? 1 + recents.size() : -1;
     }
 
     protected void paintBody(Graphics g, int top, int bottom)
     {
         int width = getWidth();
-        UiChrome.wordmark(g, theme, fonts, 10, 10);
+        UiChrome.wordmark(g, theme, fonts, 8, 8);
 
-        int searchY = 54;
-        int searchH = 42;
-        int border = focus == 0 ? theme.accent : theme.border;
-        UiChrome.card(g, theme, 8, searchY, width - 16, searchH, 9,
-                theme.surfaceRaised, border);
-        UiChrome.search(g, 24, searchY + searchH / 2, 14,
-                focus == 0 ? theme.accent : theme.secondary);
+        int searchY = 44;
+        int searchH = 34;
+        boolean searchSelected = focus == 0;
+        g.setColor(searchSelected ? theme.selection : theme.surfaceRaised);
+        g.fillRect(8, searchY, width - 16, searchH);
+        g.setColor(searchSelected ? theme.accent : theme.border);
+        g.drawRect(8, searchY, width - 17, searchH - 1);
+        UiChrome.search(g, 22, searchY + searchH / 2, 13,
+                searchSelected ? theme.accent : theme.secondary);
         g.setFont(fonts.body);
-        g.setColor(theme.secondary);
-        g.drawString("Search S60Tube", 38,
+        String hint = app.settings.lastQuery.length() > 0
+                ? app.settings.lastQuery : "Search...";
+        g.setColor(app.settings.lastQuery.length() > 0 ? theme.text : theme.muted);
+        g.drawString(Text.ellipsize(fonts.body, hint, width - 52), 36,
                 searchY + (searchH - fonts.body.getHeight()) / 2,
                 Graphics.TOP | Graphics.LEFT);
 
-        g.setFont(fonts.smallBold);
-        int pillW = fonts.smallBold.stringWidth("GO") + 18;
-        g.setColor(theme.accent);
-        g.fillRoundRect(width - 16 - pillW, searchY + 9, pillW, searchH - 18, 7, 7);
-        g.setColor(0xFFFFFF);
-        g.drawString("GO", width - 16 - pillW / 2,
-                searchY + (searchH - fonts.smallBold.getHeight()) / 2,
-                Graphics.TOP | Graphics.HCENTER);
-
-        g.setFont(fonts.smallBold);
-        g.setColor(theme.muted);
-        g.drawString("SUGGESTIONS", 10, 110, Graphics.TOP | Graphics.LEFT);
-
-        int gridY = 124;
-        int gap = 5;
-        int chipW = (width - 16 - gap) / 2;
-        int chipH = 28;
-        for (int i = 0; i < chips.size(); i++)
+        int listY = 92;
+        if (recents.size() > 0)
         {
-            int col = i % 2;
-            int row = i / 2;
-            int x = 8 + col * (chipW + gap);
-            int y = gridY + row * (chipH + 4);
-            boolean selected = focus == i + 1;
-            boolean recent = ((Boolean) recentFlags.elementAt(i)).booleanValue();
-            UiChrome.card(g, theme, x, y, chipW, chipH, 7,
-                    selected ? theme.selection : theme.surface,
-                    selected ? theme.accent : theme.border);
-            if (recent)
-            {
-                g.setColor(theme.accent);
-                g.fillRect(x + 7, y + chipH / 2 - 1, 2, 2);
-            }
             g.setFont(fonts.smallBold);
-            g.setColor(theme.text);
-            g.drawString(Text.ellipsize(fonts.smallBold, (String) chips.elementAt(i),
-                    chipW - 16), x + 12,
-                    y + (chipH - fonts.smallBold.getHeight()) / 2,
+            g.setColor(theme.muted);
+            g.drawString("Recent", 10, listY, Graphics.TOP | Graphics.LEFT);
+            listY += 16;
+
+            int rowH = 26;
+            int maxBottom = app.hasAudio() ? bodyBottom() - 34 : bodyBottom() - 4;
+            for (int i = 0; i < recents.size() && listY + rowH <= maxBottom; i++)
+            {
+                boolean selected = focus == i + 1;
+                if (selected)
+                {
+                    g.setColor(theme.selection);
+                    g.fillRect(0, listY, width, rowH);
+                    g.setColor(theme.accent);
+                    g.fillRect(0, listY, 2, rowH);
+                }
+                g.setFont(selected ? fonts.smallBold : fonts.small);
+                g.setColor(selected ? theme.text : theme.secondary);
+                g.drawString(Text.ellipsize(selected ? fonts.smallBold : fonts.small,
+                        (String) recents.elementAt(i), width - 24),
+                        12, listY + (rowH - fonts.small.getHeight()) / 2,
+                        Graphics.TOP | Graphics.LEFT);
+                g.setColor(theme.border);
+                g.fillRect(10, listY + rowH - 1, width - 20, 1);
+                listY += rowH;
+            }
+        }
+        else
+        {
+            g.setFont(fonts.small);
+            g.setColor(theme.muted);
+            g.drawString("Press Search to find audio or video.", 10, listY + 4,
                     Graphics.TOP | Graphics.LEFT);
         }
 
         if (app.hasAudio())
         {
-            drawMiniPlayer(g, 8, bodyBottom() - 38, width - 16, 30);
+            drawMiniPlayer(g, 0, bodyBottom() - 32, width, 32);
         }
     }
 
     private void drawMiniPlayer(Graphics g, int x, int y, int w, int h)
     {
         boolean selected = focus == miniFocus();
-        UiChrome.card(g, theme, x, y, w, h, 8, theme.surfaceRaised,
-                selected ? theme.accent : theme.border);
-        UiChrome.music(g, x + 14, y + h / 2, 14, theme.accent);
+        g.setColor(selected ? theme.selection : theme.surfaceRaised);
+        g.fillRect(x, y, w, h);
+        g.setColor(selected ? theme.accent : theme.border);
+        g.fillRect(x, y, w, 1);
+        UiChrome.music(g, x + 14, y + h / 2, 13, theme.accent);
 
         Video video = app.currentTrack();
         String title = video == null ? "" : video.title;
@@ -197,17 +192,22 @@ public final class HomeScreen extends BaseScreen
         }
         else
         {
-            int chip = focus - 1;
-            if (chip >= 0 && chip < chips.size())
+            int idx = focus - 1;
+            if (idx >= 0 && idx < recents.size())
             {
-                app.openSearch((String) chips.elementAt(chip));
+                app.openSearch((String) recents.elementAt(idx));
             }
         }
     }
 
     protected void onPrimary()
     {
-        openSearchBox();
+        if (focus == 0 && app.settings.lastQuery.length() > 0)
+        {
+            app.openSearch(app.settings.lastQuery);
+            return;
+        }
+        onSelect();
     }
 
     protected void onUp()
@@ -247,6 +247,11 @@ public final class HomeScreen extends BaseScreen
 
     protected String footerRight()
     {
+        if (focus == 0)
+        {
+            return app.settings.lastQuery.length() > 0 ? "Search" : "Edit";
+        }
+        if (focus == miniFocus()) { return "Open"; }
         return "Search";
     }
 

@@ -77,6 +77,34 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
         {
             public void run() { load(false, generation); }
         }, "stube-search").start();
+        startTimeoutWatchdog(generation);
+    }
+
+    private void startTimeoutWatchdog(final int generation)
+    {
+        new Thread(new Runnable()
+        {
+            public void run()
+            {
+                try { Thread.sleep(20000); } catch (InterruptedException ignored) { return; }
+                synchronized (ResultsScreen.this)
+                {
+                    if (generation != loadGeneration || (!loading && !loadingMore)) { return; }
+                    loadGeneration++;
+                    loading = false;
+                    loadingMore = false;
+                    if (videos.size() == 0)
+                    {
+                        error = "Request timed out. Check connection or server.";
+                    }
+                    else
+                    {
+                        showToast("Request timed out");
+                    }
+                }
+                repaint();
+            }
+        }, "stube-search-timeout").start();
     }
 
     private void loadMore()
@@ -205,34 +233,20 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
 
     private void paintLoading(Graphics g, int width)
     {
-        UiChrome.indeterminate(g, theme, 12, 50, width - 24, 3, frame);
+        int cy = (UiChrome.HEADER_HEIGHT + bodyBottom()) / 2 - 12;
+        UiChrome.spinner(g, theme, width / 2, cy, 10, frame);
         g.setFont(fonts.small);
         g.setColor(theme.secondary);
-        g.drawString("Connecting to network...", width / 2, 58,
+        g.drawString("Searching...", width / 2, cy + 18,
                 Graphics.TOP | Graphics.HCENTER);
-        int y = 76;
-        for (int i = 0; i < 3 && y < bodyBottom() - 60; i++)
-        {
-            UiChrome.card(g, theme, 6, y, width - 12, 66, 8,
-                    theme.surface, theme.border);
-            UiChrome.placeholderThumb(g, theme, fonts, 12, y + 8, 96, 52, " ");
-            g.setColor(theme.border);
-            g.fillRect(116, y + 12, width - 132, 6);
-            g.fillRect(116, y + 24, width - 156, 6);
-            g.fillRect(116, y + 40, width - 172, 5);
-            y += ROW_HEIGHT;
-        }
     }
 
     private void paintError(Graphics g, int width)
     {
         int cx = width / 2;
-        g.setColor(theme.surfaceRaised);
-        g.fillArc(cx - 23, 76, 46, 46, 0, 360);
-        UiChrome.search(g, cx, 99, 20, theme.secondary);
         g.setFont(fonts.bold);
         g.setColor(theme.text);
-        g.drawString("Connection failed", cx, 136, Graphics.TOP | Graphics.HCENTER);
+        g.drawString("Connection failed", cx, 88, Graphics.TOP | Graphics.HCENTER);
 
         g.setFont(fonts.small);
         g.setColor(theme.secondary);
@@ -249,14 +263,14 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
         {
             detail = "Check the app's access point and network permission in the phone settings.";
         }
-        String[] lines = Text.wrap(fonts.small, detail, width - 44, 3);
+        String[] lines = Text.wrap(fonts.small, detail, width - 36, 4);
         for (int i = 0; i < lines.length; i++)
         {
-            g.drawString(lines[i], cx, 158 + i * 13,
+            g.drawString(lines[i], cx, 112 + i * 14,
                     Graphics.TOP | Graphics.HCENTER);
         }
         g.setColor(theme.muted);
-        g.drawString("Press Retry to try again", cx, 218,
+        g.drawString("Menu -> Retry search", cx, 184,
                 Graphics.TOP | Graphics.HCENTER);
     }
 
@@ -264,21 +278,20 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
     {
         Video video = (Video) videos.elementAt(index);
         boolean selected = index == selection;
-        int x = 6;
-        int cardW = width - 12;
-        int cardH = 68;
         if (selected)
         {
-            UiChrome.card(g, theme, x, y + 3, cardW, cardH, 8,
-                    theme.selection, theme.border);
+            g.setColor(theme.selection);
+            g.fillRect(0, y, width - 3, ROW_HEIGHT);
             g.setColor(theme.accent);
-            g.fillRoundRect(x, y + 11, 3, cardH - 16, 3, 3);
+            g.fillRect(0, y, 2, ROW_HEIGHT);
         }
+        g.setColor(theme.border);
+        g.fillRect(8, y + ROW_HEIGHT - 1, width - 16, 1);
 
-        int thumbX = x + 7;
-        int thumbY = y + 10;
-        UiChrome.card(g, theme, thumbX - 1, thumbY - 1, 98, 56, 6,
-                theme.surfaceRaised, theme.border);
+        int thumbX = 8;
+        int thumbY = y + (ROW_HEIGHT - ThumbnailLoader.THUMB_H) / 2;
+        g.setColor(theme.surfaceRaised);
+        g.fillRect(thumbX, thumbY, ThumbnailLoader.THUMB_W, ThumbnailLoader.THUMB_H);
         javax.microedition.lcdui.Image image = app.thumbs.get(video);
         if (image != null)
         {
@@ -289,31 +302,34 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
             UiChrome.placeholderThumb(g, theme, fonts, thumbX, thumbY,
                     ThumbnailLoader.THUMB_W, ThumbnailLoader.THUMB_H, video.title);
         }
+        g.setColor(theme.border);
+        g.drawRect(thumbX, thumbY, ThumbnailLoader.THUMB_W - 1, ThumbnailLoader.THUMB_H - 1);
         if (video.duration.length() > 0)
         {
             g.setFont(fonts.small);
-            int dw = fonts.small.stringWidth(video.duration) + 6;
+            int dw = fonts.small.stringWidth(video.duration) + 4;
             g.setColor(0xCC000000);
-            g.fillRoundRect(thumbX + 96 - dw - 2, thumbY + 54 - 15, dw, 13, 3, 3);
+            g.fillRect(thumbX + ThumbnailLoader.THUMB_W - dw - 2,
+                    thumbY + ThumbnailLoader.THUMB_H - 14, dw, 12);
             g.setColor(0xFFFFFF);
-            g.drawString(video.duration, thumbX + 96 - dw / 2 - 2,
-                    thumbY + 54 - 13, Graphics.TOP | Graphics.HCENTER);
+            g.drawString(video.duration, thumbX + ThumbnailLoader.THUMB_W - dw / 2 - 2,
+                    thumbY + ThumbnailLoader.THUMB_H - 13, Graphics.TOP | Graphics.HCENTER);
         }
 
-        int textX = thumbX + 98 + 7;
-        int textW = x + cardW - 7 - textX;
+        int textX = thumbX + ThumbnailLoader.THUMB_W + 8;
+        int textW = width - 10 - textX;
         g.setFont(fonts.bold);
         g.setColor(theme.text);
         String[] title = Text.wrap(fonts.bold, video.title, textW, 2);
-        g.drawString(title[0], textX, y + 8, Graphics.TOP | Graphics.LEFT);
-        g.drawString(title[1], textX, y + 8 + fonts.bold.getHeight(),
+        g.drawString(title[0], textX, y + 9, Graphics.TOP | Graphics.LEFT);
+        g.drawString(title[1], textX, y + 9 + fonts.bold.getHeight(),
                 Graphics.TOP | Graphics.LEFT);
 
         g.setFont(fonts.small);
         g.setColor(theme.secondary);
         String channel = video.channel.length() > 0 ? video.channel : "S60Tube";
         g.drawString(Text.ellipsize(fonts.small, channel, textW),
-                textX, y + 44, Graphics.TOP | Graphics.LEFT);
+                textX, y + 46, Graphics.TOP | Graphics.LEFT);
     }
 
     private void paintScrollBar(Graphics g, int width, int listBottom)
@@ -335,10 +351,12 @@ public final class ResultsScreen extends BaseScreen implements ThumbnailLoader.L
     {
         Video video = app.currentTrack();
         if (video == null) { return; }
-        int y = bodyBottom() - 34;
-        UiChrome.card(g, theme, 8, y, width - 16, 30, 7,
-                theme.surfaceRaised, theme.border);
-        UiChrome.music(g, 22, y + 15, 13, theme.accent);
+        int y = bodyBottom() - 32;
+        g.setColor(theme.surfaceRaised);
+        g.fillRect(0, y, width, 32);
+        g.setColor(theme.border);
+        g.fillRect(0, y, width, 1);
+        UiChrome.music(g, 14, y + 16, 13, theme.accent);
         g.setFont(fonts.smallBold);
         g.setColor(theme.text);
         g.drawString(Text.ellipsize(fonts.smallBold, video.title, width - 82),

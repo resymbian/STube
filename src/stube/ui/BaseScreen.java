@@ -51,21 +51,18 @@ public abstract class BaseScreen extends Canvas
         int height = getHeight();
         g.setColor(theme.background);
         g.fillRect(0, 0, width, height);
+        paintBody(g, 0, bodyBottom());
+        if (busy != null) { paintBusy(g, width, height); }
+        if (toast != null && System.currentTimeMillis() < toastUntil)
+        {
+            UiChrome.toast(g, theme, fonts, width, height, toast);
+        }
         if (menuOpen)
         {
             paintMenu(g, width, height);
         }
-        else
-        {
-            paintBody(g, 0, bodyBottom());
-            if (busy != null) { paintBusy(g, width, height); }
-            if (toast != null && System.currentTimeMillis() < toastUntil)
-            {
-                UiChrome.toast(g, theme, fonts, width, height, toast);
-            }
-        }
         UiChrome.footer(g, theme, fonts, width, height, footerLeft(),
-                menuOpen ? "" : footerRight());
+                menuOpen ? "Select" : footerRight());
     }
 
     protected int bodyBottom()
@@ -122,31 +119,38 @@ public abstract class BaseScreen extends Canvas
     private void paintMenu(Graphics g, int width, int height)
     {
         if (menu.length == 0) { return; }
-        g.setFont(fonts.large);
-        g.setColor(theme.text);
-        g.drawString("Menu", 14, 18, Graphics.TOP | Graphics.LEFT);
-        g.setFont(fonts.small);
-        g.setColor(theme.muted);
-        g.drawString("Choose an action", 14, 39, Graphics.TOP | Graphics.LEFT);
+        int rowHeight = 26;
+        int maxRows = Math.min(menu.length, (height - UiChrome.FOOTER_HEIGHT - 20) / rowHeight);
+        if (maxRows < 1) { return; }
+        int boxW = Math.min(186, width - 16);
+        int boxH = maxRows * rowHeight + 4;
+        int boxX = 4;
+        int boxY = height - UiChrome.FOOTER_HEIGHT - boxH - 4;
 
-        int rowHeight = 36;
-        int y = 60;
-        for (int index = 0; index < menu.length && y + rowHeight <= height - UiChrome.FOOTER_HEIGHT;
-                index++)
+        g.setColor(0x000000);
+        g.fillRect(boxX + 2, boxY + 2, boxW, boxH);
+        g.setColor(theme.surface);
+        g.fillRect(boxX, boxY, boxW, boxH);
+        g.setColor(theme.border);
+        g.drawRect(boxX, boxY, boxW - 1, boxH - 1);
+
+        int y = boxY + 2;
+        for (int index = 0; index < maxRows; index++)
         {
             MenuItem item = menu[index];
             boolean selected = index == menuSelection;
             if (selected)
             {
                 g.setColor(theme.selection);
-                g.fillRoundRect(6, y, width - 12, rowHeight - 4, 7, 7);
+                g.fillRect(boxX + 1, y, boxW - 2, rowHeight);
                 g.setColor(theme.accent);
-                g.fillRoundRect(6, y + 8, 3, rowHeight - 20, 3, 3);
+                g.fillRect(boxX + 1, y, 2, rowHeight);
             }
-            g.setFont(fonts.body);
+            g.setFont(selected ? fonts.smallBold : fonts.small);
             g.setColor(item.enabled ? theme.text : theme.muted);
-            g.drawString(Text.ellipsize(fonts.body, item.label, width - 36),
-                    16, y + (rowHeight - 4 - fonts.body.getHeight()) / 2,
+            g.drawString(Text.ellipsize(selected ? fonts.smallBold : fonts.small,
+                    item.label, boxW - 16),
+                    boxX + 9, y + (rowHeight - fonts.small.getHeight()) / 2,
                     Graphics.TOP | Graphics.LEFT);
             y += rowHeight;
         }
@@ -234,7 +238,7 @@ public abstract class BaseScreen extends Canvas
                     if (!visible) { continue; }
                     frame++;
                     long now = System.currentTimeMillis();
-                    if (busy != null || now < toastUntil || needsAnimation() || menuOpen)
+                    if (busy != null || now < toastUntil || needsAnimation())
                     {
                         repaint();
                     }
@@ -325,7 +329,7 @@ public abstract class BaseScreen extends Canvas
 
     private void menuKey(int keyCode, int action)
     {
-        if (keyCode == KEY_SOFT_LEFT || keyCode == KEY_SOFT_RIGHT
+        if (keyCode == KEY_SOFT_LEFT || keyCode == -8
                 || action == LEFT || keyCode == KEY_NUM4)
         {
             menuOpen = false;
@@ -340,7 +344,7 @@ public abstract class BaseScreen extends Canvas
         {
             if (menuSelection + 1 < menu.length) { menuSelection++; }
         }
-        else if (action == FIRE || keyCode == KEY_NUM5)
+        else if (action == FIRE || keyCode == KEY_NUM5 || keyCode == KEY_SOFT_RIGHT)
         {
             MenuItem item = menu[menuSelection];
             menuOpen = false;

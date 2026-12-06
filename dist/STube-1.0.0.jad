@@ -6,6 +6,6 @@ MIDlet-Icon: /icon.png
 MIDlet-Description: YouTube for your Nokia, with native video streaming and a built-in music player.
 MIDlet-Permissions-Opt: javax.microedition.io.Connector.http, javax.microedition.io.Connector.socket
 MIDlet-Jar-URL: STube-1.0.0.jar
-MIDlet-Jar-Size: 117065
+MIDlet-Jar-Size: 121726
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0

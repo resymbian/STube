@@ -3,8 +3,10 @@ package stube.media;
 import java.io.IOException;
 import java.io.InputStream;
 
+import javax.microedition.io.Connection;
 import javax.microedition.io.Connector;
 import javax.microedition.io.HttpConnection;
+import javax.microedition.io.SocketConnection;
 import javax.microedition.media.Manager;
 import javax.microedition.media.Player;
 import javax.microedition.media.PlayerListener;
@@ -41,7 +43,7 @@ public final class AudioEngine implements PlayerListener
 
     private Player player;
     private VolumeControl volumeControl;
-    private HttpConnection streamConnection;
+    private Connection streamConnection;
     private InputStream stream;
     private int state = IDLE;
     private int requestId;
@@ -121,46 +123,57 @@ public final class AudioEngine implements PlayerListener
     private void open(int id, String url)
     {
         Player created = null;
-        HttpConnection openedConnection = null;
+        Connection openedConnection = null;
         InputStream openedStream = null;
         try
         {
-            // Streaming from the locator lets the phone's media stack manage
-            // the connection and buffering; nothing large enters the heap here.
+            // Try direct locator first; if MMAPI rejects the URL or Cloudflare
+            // rejects its default User-Agent during realize/start, tear it down
+            // and fall back to our own HTTP stream with explicit headers.
             try
             {
                 created = Manager.createPlayer(url);
+                created.addPlayerListener(this);
+                try { created.realize(); } catch (Throwable ignored) { }
+                VolumeControl control = applyVolume(created);
+                synchronized (this)
+                {
+                    if (id != requestId || closing)
+                    {
+                        closeQuietly(created);
+                        return;
+                    }
+                    player = created;
+                    volumeControl = control;
+                }
+                created.start();
+                markPlaying(id);
+                return;
             }
             catch (Throwable locatorFailure)
             {
-                // A few S60 3rd firmwares refuse a progressive MP3 locator.
-                // Handing the media stack an explicit audio/mpeg stream is the
-                // documented second attempt. The connection stays owned by this
-                // engine and is closed with the player.
-                openedConnection = (HttpConnection) Connector.open(url,
-                        Connector.READ);
-                openedConnection.setRequestMethod(HttpConnection.GET);
-                openedConnection.setRequestProperty("User-Agent", Http.USER_AGENT);
-                openedConnection.setRequestProperty("Connection", "close");
-                openedConnection.setRequestProperty("Accept", "audio/*,*/*");
-                int code = openedConnection.getResponseCode();
-                if (code != HttpConnection.HTTP_OK)
+                synchronized (this)
                 {
-                    throw new IOException("HTTP " + code);
+                    if (player == created)
+                    {
+                        player = null;
+                        volumeControl = null;
+                    }
                 }
-                openedStream = openedConnection.openInputStream();
-                created = Manager.createPlayer(openedStream, "audio/mpeg");
+                closeQuietly(created);
+                created = null;
             }
+
+            // Explicit HTTP stream fallback (HttpConnection with redirects, then
+            // raw HTTP/1.0 SocketConnection if S60 HttpConnection fails).
+            StreamTarget target = openAudioStream(url);
+            openedConnection = target.connection;
+            openedStream = target.stream;
+            created = Manager.createPlayer(openedStream, target.mime);
             created.addPlayerListener(this);
 
-            VolumeControl control = null;
             try { created.realize(); } catch (Throwable ignored) { }
-            try
-            {
-                control = (VolumeControl) created.getControl("VolumeControl");
-                if (control != null) { control.setLevel(volume); }
-            }
-            catch (Throwable ignored) { }
+            VolumeControl control = applyVolume(created);
 
             synchronized (this)
             {
@@ -176,18 +189,7 @@ public final class AudioEngine implements PlayerListener
                 stream = openedStream;
             }
             created.start();
-
-            synchronized (this)
-            {
-                if (id != requestId)
-                {
-                    closePlayer();
-                    return;
-                }
-                state = PLAYING;
-                message = "";
-            }
-            notifyState();
+            markPlaying(id);
         }
         catch (Throwable error)
         {
@@ -201,11 +203,228 @@ public final class AudioEngine implements PlayerListener
                 if (id != requestId) { return; }
                 player = null;
                 volumeControl = null;
+                streamConnection = null;
+                stream = null;
                 state = ERROR;
                 message = friendly(error);
             }
             notifyError(message);
         }
+    }
+
+    private VolumeControl applyVolume(Player target)
+    {
+        try
+        {
+            VolumeControl control = (VolumeControl) target.getControl("VolumeControl");
+            if (control != null) { control.setLevel(volume); }
+            return control;
+        }
+        catch (Throwable ignored)
+        {
+            return null;
+        }
+    }
+
+    private void markPlaying(int id)
+    {
+        synchronized (this)
+        {
+            if (id != requestId)
+            {
+                closePlayer();
+                return;
+            }
+            state = PLAYING;
+            message = "";
+        }
+        notifyState();
+    }
+
+    private static final class StreamTarget
+    {
+        final Connection connection;
+        final InputStream stream;
+        final String mime;
+
+        StreamTarget(Connection connection, InputStream stream, String mime)
+        {
+            this.connection = connection;
+            this.stream = stream;
+            this.mime = mime;
+        }
+    }
+
+    private static StreamTarget openAudioStream(String url) throws IOException
+    {
+        try
+        {
+            return openViaHttpConnection(url);
+        }
+        catch (Throwable httpEx)
+        {
+            try
+            {
+                return openViaSocket(url);
+            }
+            catch (Throwable socketEx)
+            {
+                if (httpEx instanceof IOException) { throw (IOException) httpEx; }
+                throw new IOException(httpEx.toString());
+            }
+        }
+    }
+
+    private static StreamTarget openViaHttpConnection(String url) throws IOException
+    {
+        String current = url;
+        for (int hop = 0; hop < 5; hop++)
+        {
+            HttpConnection conn = null;
+            try
+            {
+                conn = (HttpConnection) Connector.open(current, Connector.READ);
+                conn.setRequestMethod(HttpConnection.GET);
+                try { conn.setRequestProperty("User-Agent", Http.USER_AGENT); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Connection", "close"); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Accept-Encoding", "identity"); } catch (Throwable ignored) { }
+                try { conn.setRequestProperty("Accept", "audio/*,*/*"); } catch (Throwable ignored) { }
+                int code = conn.getResponseCode();
+                if (code / 100 == 3)
+                {
+                    String location = conn.getHeaderField("Location");
+                    closeQuietly(conn, null);
+                    conn = null;
+                    if (location == null || location.length() == 0)
+                    {
+                        throw new IOException("HTTP " + code);
+                    }
+                    current = Http.absolute(current, location);
+                    continue;
+                }
+                if (code != HttpConnection.HTTP_OK && code != 206)
+                {
+                    throw new IOException("HTTP " + code);
+                }
+                String mime = conn.getType();
+                if (mime == null || mime.length() == 0 || mime.indexOf("audio/") < 0)
+                {
+                    mime = "audio/mpeg";
+                }
+                int semi = mime.indexOf(';');
+                if (semi > 0) { mime = mime.substring(0, semi).trim(); }
+                InputStream in = conn.openInputStream();
+                StreamTarget result = new StreamTarget(conn, in, mime);
+                conn = null;
+                return result;
+            }
+            finally
+            {
+                if (conn != null) { closeQuietly(conn, null); }
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private static StreamTarget openViaSocket(String url) throws IOException
+    {
+        String current = url;
+        for (int hop = 0; hop < 5; hop++)
+        {
+            if (!current.startsWith("http://"))
+            {
+                throw new IOException("Only http supported via socket");
+            }
+            int hostStart = 7;
+            int slash = current.indexOf('/', hostStart);
+            String host = slash < 0 ? current.substring(hostStart) : current.substring(hostStart, slash);
+            String path = slash < 0 ? "/" : current.substring(slash);
+            int port = 80;
+            int colon = host.indexOf(':');
+            if (colon >= 0)
+            {
+                try { port = Integer.parseInt(host.substring(colon + 1)); }
+                catch (NumberFormatException ignored) { }
+                host = host.substring(0, colon);
+            }
+            SocketConnection sc = null;
+            java.io.OutputStream out = null;
+            InputStream in = null;
+            boolean transferred = false;
+            try
+            {
+                sc = (SocketConnection) Connector.open("socket://" + host + ":" + port);
+                out = sc.openOutputStream();
+                String req = "GET " + path + " HTTP/1.0\r\n"
+                        + "Host: " + host + "\r\n"
+                        + "User-Agent: " + Http.USER_AGENT + "\r\n"
+                        + "Connection: close\r\n"
+                        + "Accept: audio/*,*/*\r\n\r\n";
+                out.write(req.getBytes("US-ASCII"));
+                out.flush();
+                out.close();
+                out = null;
+
+                in = sc.openInputStream();
+                java.io.ByteArrayOutputStream headerBytes = new java.io.ByteArrayOutputStream();
+                int c;
+                int matched = 0;
+                while ((c = in.read()) >= 0)
+                {
+                    headerBytes.write(c);
+                    if ((matched == 0 || matched == 2) && c == '\r') { matched++; }
+                    else if ((matched == 1 || matched == 3) && c == '\n') { matched++; }
+                    else { matched = (c == '\r' ? 1 : 0); }
+                    if (matched == 4) { break; }
+                }
+                String headers = new String(headerBytes.toByteArray(), "US-ASCII");
+                int space1 = headers.indexOf(' ');
+                if (space1 < 0) { throw new IOException("Invalid HTTP response"); }
+                int space2 = headers.indexOf(' ', space1 + 1);
+                int code = Integer.parseInt(headers.substring(space1 + 1, space2 < 0 ? space1 + 4 : space2));
+                if (code / 100 == 3)
+                {
+                    String loc = headerValue(headers, "location:");
+                    if (loc != null && loc.length() > 0)
+                    {
+                        current = Http.absolute(current, loc);
+                        continue;
+                    }
+                }
+                if (code != 200 && code != 206)
+                {
+                    throw new IOException("HTTP " + code);
+                }
+                String mime = headerValue(headers, "content-type:");
+                if (mime == null || mime.length() == 0 || mime.indexOf("audio/") < 0)
+                {
+                    mime = "audio/mpeg";
+                }
+                int semi = mime.indexOf(';');
+                if (semi > 0) { mime = mime.substring(0, semi).trim(); }
+                transferred = true;
+                return new StreamTarget(sc, in, mime);
+            }
+            finally
+            {
+                if (!transferred)
+                {
+                    if (out != null) { try { out.close(); } catch (Throwable ignored) { } }
+                    closeQuietly(sc, in);
+                }
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private static String headerValue(String headers, String lowerName)
+    {
+        int idx = headers.toLowerCase().indexOf(lowerName);
+        if (idx < 0) { return null; }
+        int end = headers.indexOf('\r', idx);
+        if (end < 0) { end = headers.indexOf('\n', idx); }
+        if (end < 0) { end = headers.length(); }
+        return headers.substring(idx + lowerName.length(), end).trim();
     }
 
     private static String friendly(Throwable error)
@@ -329,7 +548,7 @@ public final class AudioEngine implements PlayerListener
     private void closePlayer()
     {
         Player old;
-        HttpConnection oldConnection;
+        Connection oldConnection;
         InputStream oldStream;
         synchronized (this)
         {
@@ -359,7 +578,7 @@ public final class AudioEngine implements PlayerListener
         try { value.close(); } catch (Throwable ignored) { }
     }
 
-    private static void closeQuietly(HttpConnection connection, InputStream input)
+    private static void closeQuietly(Connection connection, InputStream input)
     {
         if (input != null) { try { input.close(); } catch (Throwable ignored) { } }
         if (connection != null) { try { connection.close(); } catch (Throwable ignored) { } }
