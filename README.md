@@ -1,3 +1,5 @@
+> [!WARNING]
+> Rn Stube does not work because there is no Youtube Proxies withour captchas or that can stream Youtube videos. If you want to help finding how to make it work, pls write a PR or issue and obviosusly credit will be given and thanks.
 # STube
 
 A J2ME client for [S60Tube](https://s60tube.io.vn/) designed for the **Nokia E51** and other 240×320 Symbian S60 handsets. Search for videos and music, stream video using the native RealPlayer (hardware acceleration and direct RTSP/MP4 playback), and enjoy a built-in background-capable audio player.
