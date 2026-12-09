@@ -2,27 +2,9 @@
   <img src="res/logo160.png" width="96" alt="STube">
 </p>
 
+> [!CAUTION]
+> right now stube does not work because all youtube proxies have captchas and s60tube has video proxy down. if you want to help, write a issue or pr. this repo is for experimentation and has been made with the help of ai.
+
 # STube
 
-YouTube client for Symbian S60 / J2ME phones via [S60Tube](https://s60tube.io.vn/).
-
-## Features
-
-- Search videos and music with thumbnails and pagination.
-- Video playback in native RealPlayer (MP4, 3GP, RTSP).
-- Built-in background-capable MP3 audio player with playlist support.
-
-## Install
-
-1. Download `STube-<version>.jar` from [Releases](../../releases).
-2. Copy it to your phone and open it from the File Manager.
-3. Grant network access when prompted.
-
-## Build
-
-Requires JDK 8:
-
-```sh
-./tools/bootstrap.sh
-./tools/build.sh
-```
+In development YouTube client for Symbian S60 / J2ME phones
